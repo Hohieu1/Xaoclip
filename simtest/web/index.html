@@ -1,0 +1,19 @@
+<!doctype html><body><script>
+const L=(...a)=>webkit.messageHandlers.log.postMessage(a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '));
+const ev=(v,n,ms=15000)=>new Promise((r,j)=>{const t=setTimeout(()=>j(new Error(n+' qua gio, rs='+v.readyState+' err='+(v.error&&v.error.message))),ms);v.addEventListener(n,()=>{clearTimeout(t);r()},{once:true});v.addEventListener('error',()=>{clearTimeout(t);j(new Error('loi '+(v.error&&v.error.code+' '+v.error.message)))},{once:true})});
+(async()=>{
+ L('UA',navigator.userAgent,'origin',location.origin);
+ for(const co of ['anonymous','']) for (const t of ['video/mp4','video/quicktime']) try{
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';if(co)v.crossOrigin=co;v.src='xcm://m/src%3Aabc?t='+encodeURIComponent(t);document.body.appendChild(v);let t0=performance.now();
+  await ev(v,'loadedmetadata');L('RES',co||'khong co',t,'dur',v.duration,'kich co',v.videoWidth,v.videoHeight,Math.round(performance.now()-t0)+'ms');
+  const c=document.createElement('canvas');c.width=54;c.height=96;const g=c.getContext('2d');
+  for(const s of [1,600,30,715]){t0=performance.now();v.currentTime=s;await ev(v,'seeked');g.drawImage(v,0,0,54,96);let q;try{const d=g.getImageData(0,0,54,96).data;q='sang TB '+Math.round(d.reduce((a,b)=>a+b,0)/d.length)}catch(e){q='BI CHAN '+e.name}L('RES seek',s,Math.round(performance.now()-t0)+'ms',q)}
+  try{const f=new VideoFrame(c,{timestamp:0});L('RES VideoFrame ok');f.close()}catch(e){L('RES VideoFrame',String(e))}
+  try{await v.play();await new Promise(r=>setTimeout(r,1500));L('RES phat',v.currentTime.toFixed(2),v.paused)}catch(e){L('RES phat',String(e))}
+  try{const gl=document.createElement('canvas').getContext('webgl');const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);L('RES webgl ok',gl.getError())}catch(e){L('RES webgl',e.name)}
+  v.remove();
+ }catch(e){L('RES',co||'khong co',t,String(e))}
+ for (const h of [{Range:'bytes=100-199'}]) try{const r=await fetch('xcm://m/src%3Aabc',{headers:h});L('RES fetch',r.status,(await r.arrayBuffer()).byteLength)}catch(e){L('RES fetch',String(e))}
+ L('DONE');
+})();
+</script></body>
