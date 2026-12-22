@@ -1,0 +1,11 @@
+name: Seg test
+on: push
+jobs:
+  t:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc -O segtest/Segment.swift segtest/main.swift -o /tmp/seg && /tmp/seg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: seg, path: /tmp/out, retention-days: 1 }
