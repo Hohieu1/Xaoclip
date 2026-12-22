@@ -35,7 +35,7 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
                   "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "*", "Cache-Control": "no-store"]
         if part { hd["Content-Range"] = "bytes \(a)-\(b)/\(size)" }
         guard let resp = HTTPURLResponse(url: u, statusCode: part ? 206 : 200, httpVersion: "HTTP/1.1", headerFields: hd) else { return }
-        task.didReceive(resp)
+        task.didReceive(resp); print("REQ xcm", task.request.value(forHTTPHeaderField: "Range") ?? "-"); fflush(stdout)
         q.async { [weak self] in
             defer { try? h.close() }
             var off = a, stop = false
@@ -56,5 +56,5 @@ final class MediaScheme: NSObject, WKURLSchemeHandler {
         }
     }
 
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { live.remove(ObjectIdentifier(task)) }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { live.remove(ObjectIdentifier(task)); print("STOP xcm"); fflush(stdout) }
 }

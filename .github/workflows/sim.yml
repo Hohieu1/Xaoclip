@@ -2,7 +2,7 @@ name: sim
 on: { push: { branches: [sim-test] } }
 jobs:
   sim:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-14, macos-15-intel] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -10,9 +10,9 @@ jobs:
       - run: |
           set -x
           A=$(uname -m); mkdir -p T.app; cp simtest/long.mov simtest/web/index.html T.app/
-          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>t.sim</string><key>CFBundleExecutable</key><string>T</string><key>CFBundleName</key><string>T</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1</string><key>CFBundleVersion</key><string>1</string><key>MinimumOSVersion</key><string>16.0</string><key>UILaunchScreen</key><dict/></dict></plist>' > T.app/Info.plist
+          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>t.sim</string><key>CFBundleExecutable</key><string>T</string><key>CFBundleName</key><string>T</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1</string><key>CFBundleVersion</key><string>1</string><key>MinimumOSVersion</key><string>16.0</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict><key>UILaunchScreen</key><dict/></dict></plist>' > T.app/Info.plist
           xcrun -sdk iphonesimulator swiftc -target $A-apple-ios16.0-simulator simtest/*.swift -o T.app/T
           codesign -s - T.app || true
           xcrun simctl list runtimes; U=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | tail -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null; xcrun simctl install $U T.app
-          (sleep 280; xcrun simctl terminate $U t.sim) & xcrun simctl launch --console-pty $U t.sim || true
+          (sleep 480; xcrun simctl terminate $U t.sim) & xcrun simctl launch --console-pty $U t.sim || true

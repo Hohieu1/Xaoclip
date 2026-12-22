@@ -3,17 +3,20 @@ const L=(...a)=>webkit.messageHandlers.log.postMessage(a.map(x=>typeof x==='stri
 const ev=(v,n,ms=15000)=>new Promise((r,j)=>{const t=setTimeout(()=>j(new Error(n+' qua gio, rs='+v.readyState+' err='+(v.error&&v.error.message))),ms);v.addEventListener(n,()=>{clearTimeout(t);r()},{once:true});v.addEventListener('error',()=>{clearTimeout(t);j(new Error('loi '+(v.error&&v.error.code+' '+v.error.message)))},{once:true})});
 (async()=>{
  L('UA',navigator.userAgent,'origin',location.origin);
- for(const co of ['anonymous','']) for (const t of ['video/mp4','video/quicktime']) try{
-  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';if(co)v.crossOrigin=co;v.src='xcm://m/src%3Aabc?t='+encodeURIComponent(t);document.body.appendChild(v);let t0=performance.now();
-  await ev(v,'loadedmetadata');L('RES',co||'khong co',t,'dur',v.duration,'kich co',v.videoWidth,v.videoHeight,Math.round(performance.now()-t0)+'ms');
+
+ const go=async(ten,src,co)=>{try{
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');v.preload='auto';if(co)v.crossOrigin='anonymous';v.src=src;document.body.appendChild(v);let t0=performance.now();
+  await ev(v,'loadedmetadata',40000);L('RES',ten,'dur',v.duration,Math.round(performance.now()-t0)+'ms');
+  t0=performance.now();if(v.readyState<2)await ev(v,'loadeddata',40000);L('RES',ten,'loadeddata',Math.round(performance.now()-t0)+'ms');
   const c=document.createElement('canvas');c.width=54;c.height=96;const g=c.getContext('2d');
-  for(const s of [1,600,30,715]){t0=performance.now();v.currentTime=s;await ev(v,'seeked');g.drawImage(v,0,0,54,96);let q;try{const d=g.getImageData(0,0,54,96).data;q='sang TB '+Math.round(d.reduce((a,b)=>a+b,0)/d.length)}catch(e){q='BI CHAN '+e.name}L('RES seek',s,Math.round(performance.now()-t0)+'ms',q)}
-  try{const f=new VideoFrame(c,{timestamp:0});L('RES VideoFrame ok');f.close()}catch(e){L('RES VideoFrame',String(e))}
-  try{await v.play();await new Promise(r=>setTimeout(r,1500));L('RES phat',v.currentTime.toFixed(2),v.paused)}catch(e){L('RES phat',String(e))}
-  try{const gl=document.createElement('canvas').getContext('webgl');const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);L('RES webgl ok',gl.getError())}catch(e){L('RES webgl',e.name)}
-  v.remove();
- }catch(e){L('RES',co||'khong co',t,String(e))}
- for (const h of [{Range:'bytes=100-199'}]) try{const r=await fetch('xcm://m/src%3Aabc',{headers:h});L('RES fetch',r.status,(await r.arrayBuffer()).byteLength)}catch(e){L('RES fetch',String(e))}
+  for(const s of [1,600,30]){t0=performance.now();v.currentTime=s;await ev(v,'seeked',40000);g.drawImage(v,0,0,54,96);let q;try{const d=g.getImageData(0,0,54,96).data;q='sang '+Math.round(d.reduce((a,b)=>a+b,0)/d.length)}catch(e){q='BI CHAN '+e.name}L('RES',ten,'seek',s,Math.round(performance.now()-t0)+'ms',q)}
+  try{const f=new VideoFrame(c,{timestamp:0});L('RES',ten,'VideoFrame ok');f.close()}catch(e){L('RES',ten,String(e))}
+  try{await v.play();const a=v.currentTime;await new Promise(r=>setTimeout(r,2000));L('RES',ten,'phat',(v.currentTime-a).toFixed(2))}catch(e){L('RES',ten,'phat',String(e))}
+  v.removeAttribute('src');v.load();v.remove();}catch(e){L('RES',ten,String(e))}};
+ try{const b=await(await fetch('xcm://m/src%3Aabc')).blob();L('RES blob',b.size);await go('blob',URL.createObjectURL(new Blob([b],{type:'video/mp4'})),0)}catch(e){L('RES blob',String(e))}
+ await go('http',HB+'src%3Aabc?t=video%2Fmp4',1);
+ await go('http-mov',HB+'src%3Aabc?t=video%2Fquicktime',1);
+ await go('xcm','xcm://m/src%3Aabc?t=video%2Fmp4',1);
  L('DONE');
 })();
 </script></body>

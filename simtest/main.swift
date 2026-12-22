@@ -10,8 +10,11 @@ final class Vc: UIViewController, WKScriptMessageHandler {
         let c = WKWebViewConfiguration(); c.allowsInlineMediaPlayback = true; c.mediaTypesRequiringUserActionForPlayback = []
         c.setURLSchemeHandler(h, forURLScheme: MediaScheme.scheme); c.userContentController.add(self, name: "log")
         let w = WKWebView(frame: view.bounds, configuration: c); view.addSubview(w)
-        let u = Bundle.main.url(forResource: "index", withExtension: "html")!; w.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent())
-        DispatchQueue.main.asyncAfter(deadline: .now() + 200) { print("JS HET GIO"); fflush(stdout); exit(1) }
+        MediaServer.shared.log = { print("REQ http", $0); fflush(stdout) }
+        MediaServer.shared.start { b in print("JS cong", b ?? "HONG"); fflush(stdout)
+        c.userContentController.addUserScript(WKUserScript(source: "window.HB='\(b ?? "")'", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let u = Bundle.main.url(forResource: "index", withExtension: "html")!; w.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent()) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 420) { print("JS HET GIO"); fflush(stdout); exit(1) }
     }
 }
 final class D: UIResponder, UIApplicationDelegate { var window: UIWindow?
