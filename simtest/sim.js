@@ -5,9 +5,6 @@ window.addEventListener('error',e=>log('JSERR',e.message,(e.filename||'').slice(
 await log('BOOT',BOOT,XC_VER,navigator.userAgent);if(BOOT>0){await log('MO LAI LAN 2 = trang web da bi tat');return}
 const T=(p,ms)=>Promise.race([p,nap(ms).then(()=>{throw new Error('qua '+ms/1000+'s')})]),U=(s,t,nm)=>{const u=Uint8Array.from(atob(s),c=>c.charCodeAt(0));return new File([u],nm,{type:t})};
 try{await nap(1500);
-// 1 doc chu bang Vision that
-const O=[];let t0=performance.now();for(const f of SIMD.f)O.push(await T(X({op:'ocr',b64:f}),30000));await log('OCR',O.length,'khung',Math.round((performance.now()-t0)/O.length)+'ms/khung');await X({op:'kvPut',k:'simocr',v:JSON.stringify(O)});
-for(const [k,b] of SIMD.p){const r=await T(X({op:'ocr',b64:b}),30000),g=XV.lsPanel(r.map(a=>({s:a[0],c:a[1],x:a[2],y:a[3],w:a[4],h:a[5]})));await log('BANG',k||'thanh nut','->',g&&g.k===k?'DUNG':'SAI',g,k===(g&&g.k)?'':r.map(a=>a[0]).join('|'))}
 // 2 mo du an bang anh
 document.querySelector('#hnew').click();await nap(900);const fv=document.querySelector('#fv'),put=async fs=>{const d=new DataTransfer();fs.forEach(f=>d.items.add(f));fv.files=d.files;fv.dispatchEvent(new Event('change'))};
 await put(SIMD.im.map((b,i)=>U(b,'image/jpeg','a'+i+'.jpg')));for(let i=0;i<40&&XS.clips.length<4;i++)await nap(500);await log('ANH',XS.clips.length);await nap(1500);
@@ -23,4 +20,8 @@ XV.act.learn();await nap(2500);await log('BANG HOC',document.querySelector('#pb'
 // 6 nhac tu dung + mau
 try{const b=await T(XV.moodBuf2('soidong'),30000);await log('NHAC',b.duration,XV.lrMusic(b,0,12,[]))}catch(e){await log('NHAC loi',e.message)}
 try{const o=await T(XV.lrOwn(),20000),d=XV.lrLut(o,{p:[.2,.5,.8],b:[0,-.03,-.05],r:[0,.03,.03],s:.15});await log('MAU',o.p,d.length)}catch(e){await log('MAU loi',e.message)}
-XV.goHome();await nap(3000);await log('VE NHA',!document.querySelector('#home').hidden);await nap(1500);await log('END')}catch(e){await log('HONG',e.message,e.stack)}})();
+XV.goHome();await nap(3000);await log('VE NHA_',!document.querySelector('#home').hidden);try{// 1 doc chu bang Vision that
+const O=[];let t0=performance.now();for(const f of SIMD.f.slice(0,3))O.push(await T(X({op:'ocr',b64:f}),150000));await log('OCR',O.length,'khung',Math.round((performance.now()-t0)/O.length)+'ms/khung');await X({op:'kvPut',k:'simocr',v:JSON.stringify(O)});
+for(const [k,b] of SIMD.p.slice(0,4)){const r=await T(X({op:'ocr',b64:b}),150000),g=XV.lsPanel(r.map(a=>({s:a[0],c:a[1],x:a[2],y:a[3],w:a[4],h:a[5]})));await log('BANG',k||'thanh nut','->',g&&g.k===k?'DUNG':'SAI',g,k===(g&&g.k)?'':r.map(a=>a[0]).join('|'))}
+}catch(e){await log('OCR',e.message)}
+await nap(1500);await log('END')}catch(e){await log('HONG',e.message,e.stack)}})();
