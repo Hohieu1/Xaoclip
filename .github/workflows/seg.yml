@@ -2,7 +2,7 @@ name: Seg test
 on: push
 jobs:
   t:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - run: swiftc -O segtest/Segment.swift segtest/main.swift -o /tmp/seg && /tmp/seg
