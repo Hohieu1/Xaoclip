@@ -1,0 +1,13 @@
+name: iso-test
+on: push
+jobs:
+  t:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip3 install --break-system-packages numpy >/dev/null 2>&1 || pip3 install numpy
+          say -v '?' | grep -i vi_ || true
+          say -o sp.aiff "Hello everyone, today I am going to show you this product. It cleans the water very fast, and it only costs three dollars." 
+          afconvert -f WAVE -d LEI16@48000 -c 1 sp.aiff sp0.wav
+          python3 gen.py && swiftc -O VoiceIso.swift main.swift -o iso && ./iso && python3 ana.py
