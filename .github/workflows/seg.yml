@@ -5,7 +5,7 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - run: swiftc -O segtest/Segment.swift segtest/main.swift -o /tmp/seg && /tmp/seg
+      - run: swiftc -O segtest/Segment.swift segtest/main.swift -o /tmp/seg && /tmp/seg && python3 segtest/cmp.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: seg, path: /tmp/out, retention-days: 1 }
