@@ -13,6 +13,8 @@ final class MediaServer {
     var base: String { "http://127.0.0.1:\(port)/\(token)/" }
     var log: ((String) -> Void)?
 
+    func stop() { lock.lock(); listener?.cancel(); listener = nil; lock.unlock() }
+
     /// mở (hoặc mở lại nếu iPhone đã đóng lúc app ngủ), luôn giữ đúng cổng cũ
     func start(_ done: @escaping (String?) -> Void) {
         lock.lock(); defer { lock.unlock() }
