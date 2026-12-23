@@ -1,0 +1,17 @@
+name: tts
+on: { push: { branches: [tts-test] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip -q install korvatts faster-whisper onnx jiwer psutil 2>&1 | tail -2
+      - run: git ls-remote --tags https://github.com/microsoft/onnxruntime-swift-package-manager | tail -5
+      - run: python tt/t.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: wavs, path: out }
