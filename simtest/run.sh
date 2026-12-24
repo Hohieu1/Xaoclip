@@ -19,7 +19,7 @@ nhieu(){ D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); mkdir -p "
 case "$M" in keo*|vuot*|phat*|quet*|treo*|nha*|np*) for i in $(seq 1 300); do [ -f long.ok ] && break; sleep 3; done; tail -3 long.log; ls -la long.mov; dai;; esac
 case "$M" in treo*|nha*|np*) nhieu;; esac
 mkdir -p out
-case "$M" in nx*|shd|anh|gpt|ban5*|treo*|nha*|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
+case "$M" in nx*|xn|shd|anh|gpt|ban5*|treo*|nha*|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
 case "$M" in
  vuot*|treo*|nha*) (export TEST_RUNNER_XC_GPT_BASE=http://127.0.0.1:8099; nohup xcodebuild test-without-building -project XaoClip.xcodeproj -scheme XaoClip -destination "platform=iOS Simulator,id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &)
   case "$M" in treo*|nha*) nohup bash simtest/canh.sh $ID > canh.log 2>&1 &;; esac;;
