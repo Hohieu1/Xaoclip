@@ -17,7 +17,7 @@ for s in microphone photos photos-add camera speech-recognition; do xcrun simctl
 dai(){ D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); mkdir -p "$D/Documents/XaoClip"; cp -c long.mov "$D/Documents/XaoClip/src%3Adai.bin" || cp long.mov "$D/Documents/XaoClip/src%3Adai.bin"; echo "{\"bin\":1,\"type\":\"video/quicktime\",\"name\":\"dai.mov\",\"size\":$(stat -f%z long.mov)}" > "$D/Documents/XaoClip/src%3Adai.json"; }
 case "$M" in keo*|vuot*|phat*|quet*) for i in $(seq 1 300); do [ -f long.ok ] && break; sleep 3; done; tail -3 long.log; ls -la long.mov; dai;; esac
 mkdir -p out
-case "$M" in nx*|shd|anh|gpt|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
+case "$M" in nx*|shd|anh|gpt|ban5*|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
 case "$M" in
  vuot*) nohup xcodebuild test-without-building -project XaoClip.xcodeproj -scheme XaoClip -destination "platform=iOS Simulator,id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &;;
  *) SIMCTL_CHILD_XC_GPT_BASE=http://127.0.0.1:8099 xcrun simctl launch $ID vn.xaoclip.app;;
