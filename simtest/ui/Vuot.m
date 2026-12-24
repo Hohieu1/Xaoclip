@@ -47,17 +47,18 @@
 - (void)testVuot {
   self.continueAfterFailure = YES;
   XCUIApplication *app = [[XCUIApplication alloc] init];
+  app.launchEnvironment = @{@"XC_GPT_BASE": @"http://127.0.0.1:8099"};
   [app launch];
   XCUIElement *mk = [app.staticTexts matchingPredicate:[NSPredicate predicateWithFormat:@"label BEGINSWITH 'TOADO'"]].firstMatch;
   XCTAssertTrue([mk waitForExistenceWithTimeout:420]);
   NSLog(@"UIPHA lop %@ %@", NSClassFromString(@"XCPointerEventPath"), NSClassFromString(@"XCSynthesizedEventRecord"));
-  for (int ph = 0; ph < 16; ph++) {
+  for (int ph = 0; ph < 90; ph++) {
     NSArray<NSString *> *q = nil;
-    for (int k = 0; k < 120; k++) {
+    for (int k = 0; k < 900; k++) {
       NSString *l = mk.exists ? mk.label : @""; q = [l componentsSeparatedByString:@" "];
       if (q.count > 9 && [q[1] intValue] == ph) break;
       if ([l hasPrefix:@"TOADO HET"]) { NSLog(@"UIPHA het"); return; }
-      q = nil; [NSThread sleepForTimeInterval:0.5];
+      q = nil; [NSThread sleepForTimeInterval:0.4];
     }
     if (!q) { NSLog(@"UIPHA %d khong thay toa do: %@", ph, mk.exists ? mk.label : @"-"); return; }
     // TOADO pha kieu tachx tachy xoax xoay playx playy tly
@@ -65,7 +66,13 @@
     CGPoint tach = CGPointMake([q[3] doubleValue] + ox, [q[4] doubleValue] + oy), xoa = CGPointMake([q[5] doubleValue] + ox, [q[6] doubleValue] + oy), play = CGPointMake([q[7] doubleValue] + ox, [q[8] doubleValue] + oy);
     double y = [q[9] doubleValue] + oy; CGPoint A = CGPointMake(310, y), B = CGPointMake(110, y), C = CGPointMake(200, y);
     if (ph == 0) NSLog(@"UIPHA man %@ moc %@ tach %@", NSStringFromCGRect(app.frame), NSStringFromCGRect(f), NSStringFromCGPoint(tach));
-    if ([kieu isEqualToString:@"TACH1"]) [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0], [self cham:tach luc:0.42]]];
+    // TOADO pha BAM x y | KEO x1 y1 x2 y2 giay | VUOT x1 y1 x2 y2 | CHUM x y rong1 rong2
+    if ([kieu isEqualToString:@"BAM"]) [self phat:kieu cac:@[[self cham:tach luc:0]]];
+    else if ([kieu isEqualToString:@"BAMNHANH"]) [self phat:kieu cac:@[[self cham:tach luc:0], [self cham:tach luc:0.35], [self cham:tach luc:0.7]]];
+    else if ([kieu isEqualToString:@"KEO"]) [self phat:kieu cac:@[[self vuot:tach toi:xoa trong:[q[7] doubleValue] / 1000.0 luc:0 giu:0.3]]];
+    else if ([kieu isEqualToString:@"VUOT"]) [self phat:kieu cac:@[[self vuot:tach toi:xoa trong:0.14 luc:0 giu:0]]];
+    else if ([kieu isEqualToString:@"CHUM"]) { double r1 = [q[5] doubleValue] / 2, r2 = [q[6] doubleValue] / 2; [self phat:kieu cac:@[[self vuot:CGPointMake(tach.x - r1, tach.y) toi:CGPointMake(tach.x - r2, tach.y) trong:1.2 luc:0 giu:0.1], [self vuot:CGPointMake(tach.x + r1, tach.y) toi:CGPointMake(tach.x + r2, tach.y) trong:1.2 luc:0 giu:0.1]]]; }
+    else if ([kieu isEqualToString:@"TACH1"]) [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0], [self cham:tach luc:0.42]]];
     else if ([kieu isEqualToString:@"TACH2"]) [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0], [self cham:tach luc:0.95]]];
     else if ([kieu isEqualToString:@"TACH3"]) [self phat:kieu cac:@[[self vuot:A toi:C trong:0.16 luc:0 giu:0], [self cham:tach luc:0.30]]];
     else if ([kieu isEqualToString:@"TACH4"]) [self phat:kieu cac:@[[self vuot:B toi:A trong:0.10 luc:0 giu:0], [self cham:tach luc:0.35]]];
@@ -79,7 +86,7 @@
     else if ([kieu isEqualToString:@"YENKEO"]) { [self phat:kieu cac:@[[self cham:tach luc:0]]]; [NSThread sleepForTimeInterval:0.5]; [self phat:@"YENKEO2" cac:@[[self vuot:A toi:C trong:1.0 luc:0 giu:0.4]]]; }
     else if ([kieu isEqualToString:@"TROIKEO"]) { [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0]]]; [NSThread sleepForTimeInterval:0.6]; [self phat:@"TROIKEO2" cac:@[[self vuot:A toi:C trong:1.0 luc:0 giu:0.4]]]; }
     else NSLog(@"UIPHA khong biet %@", kieu);
-    [NSThread sleepForTimeInterval:3];
+    [NSThread sleepForTimeInterval:([@[@"BAM", @"BAMNHANH", @"KEO", @"VUOT", @"CHUM"] containsObject:kieu] ? 0.3 : 3)];
   }
 }
 @end

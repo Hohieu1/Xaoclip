@@ -17,6 +17,14 @@ func nang(_ a: URL, _ b: URL, _ codec: AVVideoCodecType, _ br: Int) -> Bool {
 }
 let a = URL(fileURLWithPath: CommandLine.arguments[1]), mid = URL(fileURLWithPath: "nang.mov"), out = URL(fileURLWithPath: CommandLine.arguments[2]); var dung = mid
 if CommandLine.arguments.count > 3 && CommandLine.arguments[3] == "nhe" { print("ban nhe"); dung = a } else if nang(a, mid, .hevc, 40_000_000) { print("hevc nang") } else if nang(a, mid, .h264, 40_000_000) { print("h264 nang") } else { print("khong nen duoc, dung ban nhe"); dung = a }
+// nhieu video ngan khac nhau: moi video la mot khuc 14 giay cua ban nang
+if CommandLine.arguments.count > 3 && CommandLine.arguments[3] == "nhieu" {
+  let s = AVURLAsset(url: URL(fileURLWithPath: FileManager.default.fileExists(atPath: "nang.mov") ? "nang.mov" : "simtest/s1080.mov")), v = s.tracks(withMediaType: .video)[0]
+  for k in 0..<12 { let c = AVMutableComposition(), t = c.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)!; t.preferredTransform = v.preferredTransform; let o = CMTime(value: CMTimeValue(30 * (k % 6)), timescale: 30), d = CMTime(value: CMTimeValue(240 - 30 * (k % 6)), timescale: 30)
+    try! t.insertTimeRange(CMTimeRange(start: o, duration: d), of: v, at: .zero); try! t.insertTimeRange(CMTimeRange(start: .zero, duration: CMTime(value: 180, timescale: 30)), of: v, at: d)
+    let u = URL(fileURLWithPath: "d\(k + 1).mov"); try? FileManager.default.removeItem(at: u); let e = AVAssetExportSession(asset: c, presetName: AVAssetExportPresetPassthrough)!; e.outputURL = u; e.outputFileType = .mov; let g = DispatchSemaphore(value: 0); e.exportAsynchronously { g.signal() }; g.wait(); print("video", k + 1, e.status.rawValue, AVURLAsset(url: u).duration.seconds) }
+  exit(0)
+}
 let src = AVURLAsset(url: dung), c = AVMutableComposition(), t = c.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)!, v = src.tracks(withMediaType: .video)[0]
 t.preferredTransform = v.preferredTransform; let one = CMTimeRange(start: .zero, duration: CMTime(value: 240, timescale: 30))
 for i in 0..<32 { try! t.insertTimeRange(one, of: v, at: CMTime(value: CMTimeValue(240 * i), timescale: 30)) }

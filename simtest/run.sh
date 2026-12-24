@@ -15,11 +15,14 @@ P
 APP=$(ls -d build/Build/Products/Debug-iphonesimulator/XaoClip.app); xcrun simctl install $ID "$APP"
 for s in microphone photos photos-add camera speech-recognition; do xcrun simctl privacy $ID grant $s vn.xaoclip.app || true; done
 dai(){ D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); mkdir -p "$D/Documents/XaoClip"; cp -c long.mov "$D/Documents/XaoClip/src%3Adai.bin" || cp long.mov "$D/Documents/XaoClip/src%3Adai.bin"; echo "{\"bin\":1,\"type\":\"video/quicktime\",\"name\":\"dai.mov\",\"size\":$(stat -f%z long.mov)}" > "$D/Documents/XaoClip/src%3Adai.json"; }
-case "$M" in keo*|vuot*|phat*|quet*) for i in $(seq 1 300); do [ -f long.ok ] && break; sleep 3; done; tail -3 long.log; ls -la long.mov; dai;; esac
+nhieu(){ D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); mkdir -p "$D/Documents/XaoClip"; for k in $(seq 1 12); do cp -c d$k.mov "$D/Documents/XaoClip/src%3Ad$k.bin" || cp d$k.mov "$D/Documents/XaoClip/src%3Ad$k.bin"; echo "{\"bin\":1,\"type\":\"video/quicktime\",\"name\":\"d$k.mov\",\"size\":$(stat -f%z d$k.mov)}" > "$D/Documents/XaoClip/src%3Ad$k.json"; done; ls -la "$D/Documents/XaoClip" | tail -4; }
+case "$M" in keo*|vuot*|phat*|quet*|treo*|nha*) for i in $(seq 1 300); do [ -f long.ok ] && break; sleep 3; done; tail -3 long.log; ls -la long.mov; dai;; esac
+case "$M" in treo*|nha*) nhieu;; esac
 mkdir -p out
-case "$M" in nx*|shd|anh|gpt|ban5*|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
+case "$M" in nx*|shd|anh|gpt|ban5*|treo*|nha*|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
 case "$M" in
- vuot*) nohup xcodebuild test-without-building -project XaoClip.xcodeproj -scheme XaoClip -destination "platform=iOS Simulator,id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &;;
+ vuot*|treo*|nha*) (export TEST_RUNNER_XC_GPT_BASE=http://127.0.0.1:8099; nohup xcodebuild test-without-building -project XaoClip.xcodeproj -scheme XaoClip -destination "platform=iOS Simulator,id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &)
+  case "$M" in treo*|nha*) nohup bash simtest/canh.sh $ID > canh.log 2>&1 &;; esac;;
  *) SIMCTL_CHILD_XC_GPT_BASE=http://127.0.0.1:8099 xcrun simctl launch $ID vn.xaoclip.app;;
 esac
 CR=""; PN=""
@@ -39,6 +42,7 @@ done
 D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); find "$D" -name "sim*.json" -exec cp {} out/ \;
 echo ===LOG; for f in out/simlog*.json; do echo "-- $f"; cat "$f"; echo; done; echo ===MOCK; [ -f mock.log ] && grep -v "^GET" mock.log | tail -60
 echo ===UI; [ -f ui.log ] && grep -aE "UIPHA|error|Test Case|Testing|crash" ui.log | tail -50 | cut -c1-400
+[ -f canh.log ] && { echo ===TREO; tail -n 400 canh.log | cut -c1-260; }
 echo ===SHOT; for f in shot1.jpg shot2.jpg shot3.jpg; do [ -f $f ] && base64 -i $f | fold -w 3000 | sed "s/^/MANHINH /"; [ -f $f ] && echo "MANHINH ---"; done
 if [ -f rec.mov ]; then Y=$(grep -m1 "^SAN" out/simlog0.json | python3 -c "import re,sys;a=re.findall(r'\d+',sys.stdin.read());print(int(a[0])/int(a[1]))"); swiftc -O simtest/slit.swift -o slit && ./slit rec.mov $Y; for k in 0 1 2; do [ -f slit$k.jpg ] && base64 -i slit$k.jpg | fold -w 3000 | sed "s/^/SLIT$k /"; done; fi
 echo ===CRASH; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -iE "xaoclip|WebContent" || echo khong co
