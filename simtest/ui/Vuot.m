@@ -51,7 +51,7 @@
   XCUIElement *mk = [app.staticTexts matchingPredicate:[NSPredicate predicateWithFormat:@"label BEGINSWITH 'TOADO'"]].firstMatch;
   XCTAssertTrue([mk waitForExistenceWithTimeout:420]);
   NSLog(@"UIPHA lop %@ %@", NSClassFromString(@"XCPointerEventPath"), NSClassFromString(@"XCSynthesizedEventRecord"));
-  for (int ph = 0; ph < 12; ph++) {
+  for (int ph = 0; ph < 16; ph++) {
     NSArray<NSString *> *q = nil;
     for (int k = 0; k < 120; k++) {
       NSString *l = mk.exists ? mk.label : @""; q = [l componentsSeparatedByString:@" "];
@@ -75,6 +75,9 @@
     else if ([kieu isEqualToString:@"TROI"]) [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0]]];
     else if ([kieu isEqualToString:@"KEOLAI"]) [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0], [self cham:tach luc:0.42], [self vuot:A toi:C trong:1.0 luc:1.3 giu:0.4]]];
     else if ([kieu isEqualToString:@"HAINGON"]) [self phat:kieu cac:@[[self vuot:A toi:B trong:2.0 luc:0 giu:0.4], [self cham:tach luc:1.0]]];
+    else if ([kieu isEqualToString:@"KEORIENG"]) { [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0], [self cham:tach luc:0.42]]]; [NSThread sleepForTimeInterval:0.5]; [self phat:@"KEORIENG2" cac:@[[self vuot:A toi:C trong:1.0 luc:0 giu:0.4]]]; }
+    else if ([kieu isEqualToString:@"YENKEO"]) { [self phat:kieu cac:@[[self cham:tach luc:0]]]; [NSThread sleepForTimeInterval:0.5]; [self phat:@"YENKEO2" cac:@[[self vuot:A toi:C trong:1.0 luc:0 giu:0.4]]]; }
+    else if ([kieu isEqualToString:@"TROIKEO"]) { [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0]]]; [NSThread sleepForTimeInterval:0.6]; [self phat:@"TROIKEO2" cac:@[[self vuot:A toi:C trong:1.0 luc:0 giu:0.4]]]; }
     else NSLog(@"UIPHA khong biet %@", kieu);
     [NSThread sleepForTimeInterval:3];
   }
