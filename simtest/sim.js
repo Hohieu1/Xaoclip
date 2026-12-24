@@ -1,18 +1,8 @@
 (async()=>{const X=m=>window.webkit.messageHandlers.xc.postMessage(m),LG=[];let B=0;
 const log=async(...a)=>{LG.push(a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '));try{await X({op:'kvPut',k:'simlog'+B,v:LG.join('\n')})}catch(e){}};
 try{B=+(await X({op:'kvGet',k:'simboot'})||0)}catch(e){}await X({op:'kvPut',k:'simboot',v:String(B+1)});
-window.addEventListener('error',e=>log('JSERR',e.message,e.lineno));await log('BOOT',B);window.confirm=()=>true;const nap=t=>new Promise(r=>setTimeout(r,t));await nap(3000);
-try{if(B>0){await log('INFO',await X({op:'gptInfo'}));await log('ASK',await X({op:'gptAsk',model:'tot',text:'xin chào'}));await log('END');return}
-await log('INFO',await X({op:'gptInfo'}));
-await log('CHUA DN',await X({op:'gptModels'}));
-for(const n of ['denied','badsig','noscope']){await log(n,await X({op:'gptLogin'}));await nap(1500);if(n==='noscope')await log('GOI KHI CHUA CHO PHEP',await X({op:'gptModels'}))}
-const D=X({op:'gptLogin'});await log('BAM 2 LAN',await X({op:'gptLogin'}));await log('OK',await D);await nap(1500);
-await log('MODELS',await X({op:'gptModels'}));
-for(const m of ['tot','plan','limit','dut','hong','ban'])await log(m,await X({op:'gptAsk',model:m,text:'Viết bài thử'}));
-await log('badstate',await X({op:'gptLogin'}));await nap(1500);
-await log('SONG SONG',await Promise.all([1,2,3].map(()=>X({op:'gptAsk',model:'tot',text:'a'}))).then(r=>r.map(x=>x.text?'ok':x)));
-XV.openWrite();await nap(1500);await log('BANG',(document.querySelector('#pb').innerText||'').slice(-260));
-await log('PBSET',await X({op:'pbSet',text:'abc'}));
-const AU=async n=>{const a=XV.AC(),b=a.createBuffer(1,a.sampleRate*4,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.sin(i/20)*.2;XV.vb.start('t',{buf:b},0,4,0);const t0=XV.vb.currentTime;await nap(700);const r={bo:a.state,giong:[t0,XV.vb.currentTime],keu:!XV.vb.paused,cung:XV.vb.cx===XV.AC()};await log(n,r)};
-await AU('TRUOC KHI ROI APP');let seen=0;document.addEventListener('visibilitychange',()=>log('VIS',document.hidden));await log('DOI NEN');for(let i=0;i<90&&!seen;i++){await nap(1000);if(document.hidden)seen=1}for(let i=0;i<60&&document.hidden;i++)await nap(1000);await nap(2500);await log('SUA',await XV.healAudio());await AU('SAU KHI QUAY LAI');
-await log('END')}catch(e){await log('HONG',String(e&&e.message||e))}})();
+window.addEventListener('error',e=>log('JSERR',e.message,e.lineno));await log('BOOT',B);window.confirm=()=>true;const nap=t=>new Promise(r=>setTimeout(r,t));await nap(3000);if(B>0){await log('END');return}
+try{const f=new File([Uint8Array.from(atob(CLIP),c=>c.charCodeAt(0))],'rot.mp4',{type:'video/mp4'});await XV.importFiles([f]);await nap(2500);const S=XS;await log('SRC',S.clips.length,Object.values(S.src).map(s=>[s.w,s.h,s.dur]),'VE',typeof VideoEncoder,typeof VideoDecoder);
+const c0=S.clips[0];S.clips=[[5,6.6],[0.5,2],[3,4.4]].map(([a,b],i)=>({...JSON.parse(JSON.stringify(c0)),id:'c'+i,a,b,fx:['zin','','kb'][i],tr:i===2?'fade':'',texts:[{...XV.newText('Hồ đục nhìn chán hẳn',{t0:0,t1:1.3,y:.83,cx:0}),id:'t'+i}]}));S.look.f='tuoi';S.look.sh=25;S.set.n=1;S.set.keepAud=false;
+const go=async n=>{const t=performance.now();S.outs=[];XV.startExport();await nap(800);for(let i=0;i<400;i++){await nap(500);if(/Xuất xong|Đã dừng/.test(document.querySelector('#xh').textContent))break}await log(n,((performance.now()-t)/1000).toFixed(1)+'s',document.querySelector('#xt').textContent.slice(0,160),XV.xtSay(),XV.XGS,S.outs.map(o=>[o.k,o.size,o.kept]))};
+await go('LAN 1');await go('LAN 2');XV.XGS.off='';XV.XGS.b=[1,99];await go('EP CHIP');XV.XGS.off='ep cu';await go('EP CU');await log('END')}catch(e){await log('HONG',String(e&&e.message||e),String(e&&e.stack||'').slice(0,300))}})();
