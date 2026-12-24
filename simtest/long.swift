@@ -1,10 +1,26 @@
 import AVFoundation
-// noi doan mau 8 giay thanh video hon 4 phut, khong nen lai
-let src = AVURLAsset(url: URL(fileURLWithPath: CommandLine.arguments[1])), out = URL(fileURLWithPath: CommandLine.arguments[2])
-let c = AVMutableComposition(), t = c.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)!, v = src.tracks(withMediaType: .video)[0]
+import VideoToolbox
+// 1. them hat nhieu roi nen lai that nang (gan nhu video 4K cua iPhone)  2. noi 32 lan thanh hon 4 phut, khong nen lai
+func nang(_ a: URL, _ b: URL, _ codec: AVVideoCodecType, _ br: Int) -> Bool {
+  let s = AVURLAsset(url: a), v = s.tracks(withMediaType: .video)[0]; try? FileManager.default.removeItem(at: b)
+  guard let r = try? AVAssetReader(asset: s), let w = try? AVAssetWriter(outputURL: b, fileType: .mov) else { return false }
+  let o = AVAssetReaderTrackOutput(track: v, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]); r.add(o)
+  let c: [String: Any] = [AVVideoAverageBitRateKey: br, AVVideoMaxKeyFrameIntervalKey: 30, AVVideoAllowFrameReorderingKey: false, AVVideoExpectedSourceFrameRateKey: 30]
+  let i = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: codec, AVVideoWidthKey: 1920, AVVideoHeightKey: 1080, AVVideoCompressionPropertiesKey: c]); i.transform = v.preferredTransform
+  guard w.canAdd(i) else { return false }; let p = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: i, sourcePixelBufferAttributes: nil); w.add(i); guard w.startWriting(), r.startReading() else { return false }; w.startSession(atSourceTime: .zero)
+  var seed: UInt32 = 7, n = 0
+  while let sb = o.copyNextSampleBuffer() { guard let pb = CMSampleBufferGetImageBuffer(sb) else { continue }
+    CVPixelBufferLockBaseAddress(pb, []); let q = CVPixelBufferGetBaseAddressOfPlane(pb, 0)!.assumingMemoryBound(to: UInt8.self), rb = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+    for y in 0..<1080 { let l = q + y * rb; for x in 0..<1920 { seed = seed &* 1664525 &+ 1013904223; let k = Int(l[x]) + Int(seed >> 27) - 16; l[x] = UInt8(max(16, min(235, k))) } }; CVPixelBufferUnlockBaseAddress(pb, [])
+    while !i.isReadyForMoreMediaData { usleep(2000); if w.status == .failed { return false } }; if !p.append(pb, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: 30)) { return false }; n += 1 }
+  i.markAsFinished(); let g = DispatchSemaphore(value: 0); w.finishWriting { g.signal() }; g.wait(); return w.status == .completed && n == 240
+}
+let a = URL(fileURLWithPath: CommandLine.arguments[1]), mid = URL(fileURLWithPath: "nang.mov"), out = URL(fileURLWithPath: CommandLine.arguments[2]); var dung = mid
+if nang(a, mid, .hevc, 40_000_000) { print("hevc nang") } else if nang(a, mid, .h264, 40_000_000) { print("h264 nang") } else { print("khong nen duoc, dung ban nhe"); dung = a }
+let src = AVURLAsset(url: dung), c = AVMutableComposition(), t = c.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)!, v = src.tracks(withMediaType: .video)[0]
 t.preferredTransform = v.preferredTransform; let one = CMTimeRange(start: .zero, duration: CMTime(value: 240, timescale: 30))
 for i in 0..<32 { try! t.insertTimeRange(one, of: v, at: CMTime(value: CMTimeValue(240 * i), timescale: 30)) }
 try? FileManager.default.removeItem(at: out)
 let e = AVAssetExportSession(asset: c, presetName: AVAssetExportPresetPassthrough)!; e.outputURL = out; e.outputFileType = .mov; let g = DispatchSemaphore(value: 0); e.exportAsynchronously { g.signal() }; g.wait()
-let k = AVURLAsset(url: out); print("noi xong", e.status.rawValue, e.error?.localizedDescription ?? "", k.duration.seconds, k.tracks(withMediaType: .video)[0].naturalSize, k.tracks(withMediaType: .video)[0].preferredTransform, k.tracks(withMediaType: .video)[0].nominalFrameRate)
+let k = AVURLAsset(url: out), kt = k.tracks(withMediaType: .video)[0]; print("noi xong", e.status.rawValue, e.error?.localizedDescription ?? "", k.duration.seconds, kt.naturalSize, kt.preferredTransform, kt.nominalFrameRate, "Mbps", kt.estimatedDataRate / 1e6)
 exit(e.status == .completed ? 0 : 1)

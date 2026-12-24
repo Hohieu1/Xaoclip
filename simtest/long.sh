@@ -1,3 +1,3 @@
 set -e
-swift simtest/long.swift simtest/s1080.mov long.mov
+swiftc -O simtest/long.swift -o longgen && ./longgen simtest/s1080.mov long.mov
 touch long.ok
