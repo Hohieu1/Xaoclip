@@ -3,7 +3,7 @@ on: { push: { branches: [sim-test] } }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: dich } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: nx } ] } }
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
