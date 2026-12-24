@@ -3,7 +3,7 @@ on: { push: { branches: [sim-test] } }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: chu }, { os: macos-26, mode: chu } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: dich } ] } }
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
@@ -15,8 +15,9 @@ jobs:
           P
           set -o pipefail; brew install xcodegen >/dev/null; X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"; xcodebuild -version; bash get-ort.sh && xcodegen generate
           xcrun simctl list devices available | grep iPhone | head -20
-          xcodebuild -project XaoClip.xcodeproj -scheme XaoClip -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E ": error:|BUILD|Undefined|_Ort" | tail -30; ls -d build/Build/Products/Debug-iphonesimulator/*.app
-      - run: |
+          xcodebuild -project XaoClip.xcodeproj -scheme XaoClip -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E ": error:|BUILD|Undefined|_Ort" | sort -u | tail -60; ls -d build/Build/Products/Debug-iphonesimulator/*.app
+      - if: matrix.mode != 'dich'
+        run: |
           ID=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | tail -1 | grep -oE "[0-9A-F-]{36}"); echo $ID; xcrun simctl boot $ID; xcrun simctl bootstatus $ID | tail -1
           APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app); xcrun simctl install $ID "$APP"
           for s in microphone photos photos-add camera speech-recognition; do xcrun simctl privacy $ID grant $s vn.xaoclip.app || true; done
