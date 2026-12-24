@@ -13,6 +13,7 @@ const hinh=async n=>{const O={};for(const o of S.outs){try{const b=o.blob||await
 const xuat=async n=>{if(!Q('#onall')){XV.act.one();await nap(900)}if(Q('#xo'))Q('#xo').hidden=true;document.querySelectorAll('#xtm').forEach(x=>x.remove());const t=performance.now();Q('#onall').click();const T=setInterval(()=>{log('..',n,((performance.now()-t)/1000).toFixed(0)+'s',tx('#xt').slice(0,90),tx('#xstage').slice(0,200))},6000);const ok=await wait(()=>Q('#xtm')||/dừng/.test(tx('#xh')),1500000);clearInterval(T);await log(n,ok,((performance.now()-t)/1000).toFixed(1)+'s',tx('#xh'),'|',tx('#xt').slice(0,220),'|',tx('#xtm').slice(0,700),XV.XGS,'NXX',{off:XV.NXX.off,why:XV.NXX.why,no:XV.NXX.no,bad:XV.NXX.bad,n:XV.NXX.n},S.outs.map(o=>[o.k,o.size,o.kept,o.ext]));await nap(1500);return hinh(n)};
 await log('NXINFO',await X({op:'nxInfo'}));
 let co=await dung('Hồ cá nhà mình đục mãi không trong\nMình thử thay cái máy lọc này\nChạy êm mà nước trong hẳn sau một đêm');if(!co)co=await dung('');
-if(co){const a=await xuat('XUAT MOI');S.set.nx=false;const b=await xuat('XUAT CU');S.set.nx=true;for(const k in a){if(!b[k])continue;const D=a[k].map((x,i)=>{const y=b[k][i];let s=0;for(let j=0;j<x.length;j+=4)s+=Math.abs(x[j]-y[j])+Math.abs(x[j+1]-y[j+1])+Math.abs(x[j+2]-y[j+2]);return +(s/(36*64*3)).toFixed(2)});await log('SO',k,D)}
-S.set.hevc=true;await xuat('XUAT HEVC');S.set.hevc=false}
+if(co){const M=window.MODE,a=await xuat('XUAT MOI');
+if(M==='nxhai'){S.set.hevc=true;await xuat('XUAT HEVC');S.set.hevc=false}
+else{S.set.nx=false;const b=await xuat('XUAT CU');S.set.nx=true;for(const k in a){if(!b[k])continue;const D=a[k].map((x,i)=>{const y=b[k][i];let s=0;for(let j=0;j<x.length;j+=4)s+=Math.abs(x[j]-y[j])+Math.abs(x[j+1]-y[j+1])+Math.abs(x[j+2]-y[j+2]);return +(s/(36*64*3)).toFixed(2)});await log('SO',k,D)}}}
 await log('END')}catch(e){await log('HONG',String(e&&e.message||e),String(e&&e.stack||'').slice(0,300))}})();
