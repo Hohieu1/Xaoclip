@@ -1,0 +1,10 @@
+name: bien
+on: { push: { branches: [sim-test] } }
+permissions: { contents: read, checks: write }
+jobs:
+  bien:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash simtest/build.sh np
