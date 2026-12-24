@@ -4,7 +4,7 @@ permissions: { contents: read, checks: write }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: treo, ios: 26 }, { os: macos-15, mode: treocu, ios: 18 }, { os: macos-26, mode: treo, ios: 26 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: np, ios: 26 }, { os: macos-15, mode: treo, ios: 26 } ] } }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
