@@ -4,7 +4,7 @@ permissions: { contents: read, checks: write }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: nxmoc }, { os: macos-26, mode: nxmoc } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-26, mode: nxdem }, { os: macos-15, mode: nxdem } ] } }
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
@@ -12,7 +12,7 @@ jobs:
           unzip -oq XaoClip.zip; cp simtest/*.js Web/; echo "window.MODE='${{ matrix.mode }}'" > Web/mode.js
           python3 - <<'P'
           p='Web/index.html'; s=open(p,encoding='utf8').read(); i=s.rindex('</body>') if '</body>' in s else len(s)
-          open(p,'w',encoding='utf8').write(s[:i]+'<script src="mode.js"></script><script src="clip.js"></script><script src="hdr.js"></script><script src="sim.js"></script>'+s[i:])
+          open(p,'w',encoding='utf8').write(s[:i]+'<script src="mode.js"></script><script src="clip.js"></script><script src="hdr.js"></script><script src="num.js"></script><script src="sim.js"></script>'+s[i:])
           P
           set -o pipefail; brew install xcodegen >/dev/null; X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"; xcodebuild -version; bash get-ort.sh && xcodegen generate
           xcrun simctl list devices available | grep iPhone | head -20
