@@ -15,9 +15,11 @@ class H(BaseHTTPRequestHandler):
     def do_GET(s):
         u=U.urlparse(s.path); q=dict(U.parse_qsl(u.query)); print('GET',u.path,sorted(q)[:20],q.get('client_id'),q.get('ext_agent_host_id'),P['mode'],flush=True)
         if u.path=='/api/accounts/authorize':
-            P['n']+=1; P['mode']={1:'denied',2:'badsig',3:'noscope',4:'ok',5:'badstate'}.get(P['n'],'ok'); r={'state':q['state'],'client_id':'oaiapp_test'}
+            P['n']+=1; P['mode']={1:'denied',2:'badsig',3:'free',4:'block',5:'block',6:'free',7:'ok',8:'noscope',9:'badstate'}.get(P['n'],'ok'); print('AUTH',P['n'],P['mode'],q.get('client_id'),'hint' if 'agent_name_hint' in q else '-','idhint' if 'id_token_hint' in q else '-',q['redirect_uri'],flush=True)
+            if P['mode']=='block': return s.out(200,'<meta http-equiv="refresh" content="1;url=xaoclip-login://xong"><h1>A required permission is unavailable</h1>','text/html')
+            r={'state':q['state'],'client_id':'oaiapp_test'}
             if P['mode']=='denied': r={'state':q['state'],'error':'access_denied'}
-            else: c='code%d'%P['n']; P['codes'][c]=q; r['code']=c
+            else: c='code%d'%P['n']; P['codes'][c]=dict(q,_m=P['mode']); r['code']=c
             if P['mode']=='badstate': r['state']='sai'
             return s.out(302,b'',hd={'Location':q['redirect_uri']+'?'+U.urlencode(r)})
         if u.path=='/.well-known/jwks.json': n=K.public_key().public_numbers(); return s.out(200,{'keys':[{'kty':'RSA','kid':'k1','alg':'RS256','n':i2(n.n),'e':i2(n.e)}]})
@@ -33,6 +35,7 @@ class H(BaseHTTPRequestHandler):
             P['rt']+=1; at='at%d'%P['rt']; r={'access_token':at,'refresh_token':'rt%d'%P['rt'],'expires_in':600,'token_type':'Bearer','scope':'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct'}
             if q['grant_type']=='authorization_code':
                 o=P['codes'].pop(q['code'],None)
+                if o and o['_m']=='free': return s.out(400,{'error':'invalid_grant'})
                 if not o or b(hashlib.sha256(q['code_verifier'].encode()).digest())!=o['code_challenge'] or o['redirect_uri']!=q['redirect_uri']: return s.out(400,{'error':'invalid_grant'})
                 r['id_token']=jwt({'iss':'https://auth.openai.com','aud':'oaiapp_test','sub':'u1','exp':time.time()+600,'nonce':o['nonce'],'email':'thu@example.com','name':'Thử'},K2 if P['mode']=='badsig' else K)
                 if P['mode']=='noscope': r['scope']='openid profile email'

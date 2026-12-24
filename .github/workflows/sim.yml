@@ -3,7 +3,7 @@ on: { push: { branches: [sim-test] } }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: moi }, { os: macos-15, mode: cu }, { os: macos-26, mode: moi } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: gpt }, { os: macos-26, mode: gpt } ] } }
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
@@ -25,5 +25,5 @@ jobs:
           for i in $(seq 1 150); do sleep 8; L=$(find "$D" -name "simlog0.json" | head -1); if [ -n "$L" ] && false && grep -q "^DOI NEN" "$L"; then touch bg; xcrun simctl launch $ID com.apple.Preferences; sleep 25; xcrun simctl launch $ID vn.xaoclip.app; fi; if [ -n "$L" ]; then N=$(wc -l < "$L" | tr -d " "); if [ "$N" != "$PN" ]; then PN=$N; echo "=== $(date -u +%T) dong $N"; tail -1 "$L" | cut -c1-900; fi; fi; if [ -n "$L" ] && grep -qE "^(END|HONG)" "$L"; then break; fi; done
           xcrun simctl terminate $ID vn.xaoclip.app; sleep 2; SIMCTL_CHILD_XC_GPT_BASE=http://127.0.0.1:8099 xcrun simctl launch $ID vn.xaoclip.app; sleep 3
           find "$D" -name "sim*.json" -exec cp {} out/ \;
-          echo ===OUTS; for o in $(find "$D" -name "*out*" -size +100k | head -8); do echo "$o $(stat -f%z "$o")"; cp "$o" out/$(basename "$o").mov 2>/dev/null; done; echo ===LOG; for f in out/simlog*.json; do echo "-- $f"; cat "$f"; echo; done; echo ===OCR;  echo; echo ===CRASH; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -iE "xaoclip|WebContent" || echo khong co
+          echo ===OUTS; for o in $(find "$D" -name "*out*" -size +100k | head -8); do echo "$o $(stat -f%z "$o")"; cp "$o" out/$(basename "$o").mov 2>/dev/null; done; echo ===LOG; for f in out/simlog*.json; do echo "-- $f"; cat "$f"; echo; done; echo ===OCR;  echo; echo ===MOCK; grep -v "^GET" mock.log | tail -60; echo ===CRASH; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -iE "xaoclip|WebContent" || echo khong co
           xcrun simctl spawn $ID launchctl list | grep -i xaoclip || echo APP DA TAT; true
