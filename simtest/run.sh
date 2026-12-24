@@ -1,0 +1,45 @@
+# $1 = che do, $2 = ban iOS muon dung (18 hoac 26)
+M=$1; export MODE=$M WANT=$2
+ID=$(python3 - <<'P'
+import json,subprocess,os
+d=json.loads(subprocess.run(['xcrun','simctl','list','devices','available','-j'],capture_output=True,text=True).stdout)['devices']; L=[]
+for k,v in d.items():
+    if 'iOS' not in k: continue
+    ver=k.split('iOS-')[-1].split('-'); 
+    for x in v:
+        if x['name'].startswith('iPhone 1') and 'Plus' not in x['name'] and 'Max' not in x['name'] and 'e' not in x['name'][-1:]: L.append(([int(z) for z in ver],x['name'],x['udid']))
+L.sort(); W=os.environ.get('WANT') or ''; G=[x for x in L if str(x[0][0])==W] or L
+print(G[-1][2]); open('may.txt','w').write(f"{G[-1][1]} iOS {'.'.join(map(str,G[-1][0]))}")
+P
+); echo "MAY $(cat may.txt) $ID"; xcrun simctl boot $ID; xcrun simctl bootstatus $ID | tail -1
+APP=$(ls -d build/Build/Products/Debug-iphonesimulator/XaoClip.app); xcrun simctl install $ID "$APP"
+for s in microphone photos photos-add camera speech-recognition; do xcrun simctl privacy $ID grant $s vn.xaoclip.app || true; done
+dai(){ D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); mkdir -p "$D/Documents/XaoClip"; cp -c long.mov "$D/Documents/XaoClip/src%3Adai.bin" || cp long.mov "$D/Documents/XaoClip/src%3Adai.bin"; echo "{\"bin\":1,\"type\":\"video/quicktime\",\"name\":\"dai.mov\",\"size\":$(stat -f%z long.mov)}" > "$D/Documents/XaoClip/src%3Adai.json"; }
+case "$M" in keo*|vuot*|phat*|quet*) for i in $(seq 1 300); do [ -f long.ok ] && break; sleep 3; done; tail -3 long.log; ls -la long.mov; dai;; esac
+mkdir -p out
+case "$M" in nx*|shd|anh|gpt|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
+case "$M" in
+ vuot*) nohup xcodebuild test-without-building -project XaoClip.xcodeproj -scheme XaoClip -destination "platform=iOS Simulator,id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &;;
+ *) SIMCTL_CHILD_XC_GPT_BASE=http://127.0.0.1:8099 xcrun simctl launch $ID vn.xaoclip.app;;
+esac
+CR=""; PN=""
+for i in $(seq 1 ${3:-420}); do sleep 7; D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data 2>/dev/null); L=$(find "$D" -name "simlog0.json" 2>/dev/null | head -1)
+ if [ -n "$L" ]; then
+  if [ ! -f bg ] && grep -q "^DOI NEN" "$L"; then touch bg; xcrun simctl launch $ID com.apple.Preferences; sleep 45; xcrun simctl launch $ID vn.xaoclip.app; fi
+  if [ ! -f quay ] && grep -q "^SAN" "$L"; then touch quay; nohup xcrun simctl io $ID recordVideo --codec=h264 --force rec.mov > rec.log 2>&1 & echo $! > rec.pid; fi
+  C=$(grep -c "^CHUP" "$L"); if [ "$C" -gt 0 ] && [ ! -f shot$C.jpg ]; then xcrun simctl io $ID screenshot --type=jpeg shot$C.jpg; sips -Z 1300 shot$C.jpg >/dev/null; fi
+ fi
+ { echo "MAY $(cat may.txt)"; [ -n "$L" ] && grep -v "^ANH" "$L" | tail -60 | cut -c1-1500; [ -f ui.log ] && grep -aE "UIPHA|error|Test Case|Testing" ui.log | tail -14 | cut -c1-300; [ -n "$D" ] && ls "$D/Documents/XaoClip" | grep -E "simlog[1-9]" ; } > now.txt; N=$(md5 -q now.txt)
+ if [ "$N" != "$PN" ]; then PN=$N; python3 -c "import json,os;t=open('now.txt',errors='replace').read();d={'name':'log-'+os.environ['MODE']+'-'+os.environ.get('WANT',''),'head_sha':os.environ['GITHUB_SHA'],'status':'in_progress','output':{'title':'log','summary':t[-60000:] or 'x'}};json.dump(d,open('now.json','w'))"
+  if [ -z "$CR" ]; then CR=$(curl -s -X POST -H "Authorization: Bearer $GT" -H "Accept: application/vnd.github+json" https://api.github.com/repos/$GITHUB_REPOSITORY/check-runs -d @now.json | python3 -c "import json,sys;print(json.load(sys.stdin).get('id',''))"); else curl -s -o /dev/null -X PATCH -H "Authorization: Bearer $GT" -H "Accept: application/vnd.github+json" https://api.github.com/repos/$GITHUB_REPOSITORY/check-runs/$CR -d @now.json; fi; fi
+ if [ -n "$L" ] && grep -qE "^(END|HONG)" "$L"; then break; fi
+ if ls "$D/Documents/XaoClip" 2>/dev/null | grep -q "simlog1"; then echo "APP DA NAP LAI TRANG"; sleep 5; break; fi
+done
+[ -f rec.pid ] && { kill -INT $(cat rec.pid); sleep 6; ls -la rec.mov; }
+D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); find "$D" -name "sim*.json" -exec cp {} out/ \;
+echo ===LOG; for f in out/simlog*.json; do echo "-- $f"; cat "$f"; echo; done; echo ===MOCK; [ -f mock.log ] && grep -v "^GET" mock.log | tail -60
+echo ===UI; [ -f ui.log ] && grep -aE "UIPHA|error|Test Case|Testing|crash" ui.log | tail -50 | cut -c1-400
+echo ===SHOT; for f in shot1.jpg shot2.jpg shot3.jpg; do [ -f $f ] && base64 -i $f | fold -w 3000 | sed "s/^/MANHINH /"; [ -f $f ] && echo "MANHINH ---"; done
+if [ -f rec.mov ]; then Y=$(grep -m1 "^SAN" out/simlog0.json | python3 -c "import re,sys;a=re.findall(r'\d+',sys.stdin.read());print(int(a[0])/int(a[1]))"); swiftc -O simtest/slit.swift -o slit && ./slit rec.mov $Y; for k in 0 1 2; do [ -f slit$k.jpg ] && base64 -i slit$k.jpg | fold -w 3000 | sed "s/^/SLIT$k /"; done; fi
+echo ===CRASH; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -iE "xaoclip|WebContent" || echo khong co
+xcrun simctl spawn $ID launchctl list | grep -i xaoclip || echo APP DA TAT; true

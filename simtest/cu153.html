@@ -638,10 +638,13 @@ async function warm(v) {
   try { await v.play(); v.pause(); } catch (e) {}
   await p; v.muted = m;
 }
-async function seek(v, t) {
+async function seek(v, t, xem = true) {
   if (NB && document.hidden) await untilSeen();
+  if (xem && SFW && Object.values(S.src).some(s => s.el === v)) sfCut(); // nơi khác cần trình phát: khung xem trước thôi chờ, không tua chồng lên nhau
   if (v.readyState >= 2 && Math.abs(v.currentTime - t) < 0.01) return;
   const p = once(v, 'seeked', 3000); v.currentTime = t; await p;
+  // xem: nơi gọi sẽ lấy hình ngay sau khi tua, phải chắc là có hình
+  if (xem && !v._isImg) for (let k = 0; k < 5 && !S.playing && !v.seeking && (v.readyState < 2 || lumOf(v) < 1); k++) await nap(45);
 }
 
 /* ---------- chạy khi ở ngoài app ----------
@@ -2307,17 +2310,67 @@ function setRatio() {
 }
 
 /* ---------- preview ---------- */
-let busy = false, want = false;
+let busy = false, want = false, SFW = null;
+/* kéo dòng thời gian: iPhone đọc thẳng khung hình từ tệp gốc (Scrub.swift) nên hình chạy theo tay kể cả video dài, 4K.
+   Dừng tay thì lấy lại đúng khung đó ở cỡ lớn, rồi mới tua trình phát cho sẵn sàng phát. Không đọc thẳng được thì tua như cũ.
+   ms: máy trả hình mất bao lâu, _far: hình tạm ở gần đó, chưa phải đúng khung */
+const SC = { off: false, zz: 0, bad: 0, id: '', t: 0, at: 0, n: 0, ms: 0, q: 0, p: null };
+const scKey = s => NB && !SC.off && !(performance.now() < s.scZ) && performance.now() > SC.zz && !s.img && (s.nk || s.blob instanceof NFile && s.blob._nf) || '';
+const elOK = v => v.readyState >= 2 && !!v.videoWidth, elAt = (v, t) => elOK(v) && !v.seeking && Math.abs(v.currentTime - t) < 0.012;
+async function b64Img(b) { const f = new Blob([fromB64(b)], { type: 'image/jpeg' }); if (window.createImageBitmap) try { return await createImageBitmap(f); } catch (e) {} const u = URL.createObjectURL(f), im = new Image(); im.src = u; try { await im.decode(); } finally { setTimeout(() => URL.revokeObjectURL(u), 1000); } return im; }
+/* khung vẽ dùng như một video đứng yên */
+const scCv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c._x = c.getContext('2d'); Object.defineProperties(c, { videoWidth: { get: () => c.width }, videoHeight: { get: () => c.height }, readyState: { get: () => 4 }, currentTime: { get: () => c._t || 0 }, seeking: { get: () => false }, paused: { get: () => true } }); return c; };
+/* một khung đúng giây t cho các phần khác (AI xem video, ảnh bìa…), không đụng tới trình phát */
+async function scShot(s, t, h) { const L = await scTiles(s, [t], [160, 320, 640, 1080].find(x => x >= h) || 1920, false, 0.02, true); if (!L || !L[0]) return null; const im = await b64Img(L[0]), c = scCv(im.width, im.height); c._x.drawImage(im, 0, 0); im.close && im.close(); c._t = t; return c; }
+/* far: tay vuốt nhanh (hơn 6 giây video mỗi giây), chỉ cần khung chính gần đó */
+async function scGet(s, t, full) {
+  const my = ++SC.q, now = performance.now(), far = !full && SC.id === s.id && now - SC.at < 260 && Math.abs(t - SC.t) > 0.12 && Math.abs(t - SC.t) / Math.max(8, now - SC.at) > 0.006; SC.id = s.id; SC.t = t; SC.at = now;
+  try {
+    const r = await inTime(NB.postMessage({ op: 'scFrame', k: scKey(s), t, rough: far, full: !!full }), 4000, 'chậm'); if (!r || !r.b64) { if (!full && my === SC.q && !document.hidden && (s.scBad = (s.scBad || 0) + 1) > 3) { s.scBad = 0; s.scZ = performance.now() + 20000; } return null; }
+    if (!full) { const q = performance.now() - now, k = q < SC.ms ? 0.6 : 0.4; SC.ms = SC.ms ? SC.ms * (1 - k) + q * k : q; }
+    const im = await b64Img(r.b64), K = full ? 'scf' : 'scv'; let c = s[K]; const w = im.width, h = im.height;
+    if (!c || c.width !== w || c.height !== h) c = s[K] = scCv(w, h);
+    c._x.drawImage(im, 0, 0); im.close && im.close(); c._t = t; c._far = far || !!r.rough; SC.n++; SC.bad = s.scBad = 0; return c;
+  } catch (e) { if (/không hỗ trợ/.test(String(e && e.message || e))) SC.off = true; else if (!full) { SC.ms = Math.max(SC.ms, 900); if (++SC.bad > 3) { SC.bad = 0; SC.zz = performance.now() + 9000; } } return null; } // máy đang quá bận: nghỉ một lúc rồi thử lại
+}
+const scHalt = () => { if (NB && !SC.off && SC.n) NB.postMessage({ op: 'scHalt' }).catch(() => {}); };
+const sfCut = () => { if (SFW && !want) { const f = SFW; SFW = null; f(); } };
+/* chờ ms, có yêu cầu vẽ mới thì thôi chờ */
+const sfWait = p => Promise.race([p, new Promise(r => { SFW = () => r(0); })]);
 async function showFrame() {
-  want = true; if (busy) return; busy = true;
-  while (want) {
-    want = false;
-    const r = at(S.t);
-    if (!r) { cx.fillStyle = '#000'; cx.fillRect(0, 0, CW, CH); HIT = []; break; }
-    const s = S.src[r.c.src];
-    if (s && s.el) { await seek(s.el, srcT(r.c, r.local)); draw(cx, s.el, r.c, r.local, CW, CH, S.t, r.i); }
-  }
-  busy = false; updTime();
+  want = true; if (SFW) { const f = SFW; SFW = null; f(); } if (busy) return; busy = true;
+  try {
+    while (want) {
+      want = false;
+      const r = at(S.t);
+      if (!r) { cx.fillStyle = '#000'; cx.fillRect(0, 0, CW, CH); HIT = []; break; }
+      const s = S.src[r.c.src]; if (!s || !s.el) continue;
+      const t = srcT(r.c, r.local), put = v => draw(cx, v, r.c, r.local, CW, CH, S.t, r.i); let c = null, f = null;
+      // đang có sẵn đúng khung này cỡ lớn (chỉnh màu, chữ… lúc trình phát chưa tua xong): vẽ luôn
+      if (scKey(s) && !elAt(s.el, t) && s.scf && Math.abs(s.scf._t - t) < 1e-4) { c = f = s.scf; put(f); updTime(); }
+      else if (scKey(s) && !elAt(s.el, t)) {
+        // lần đầu, hoặc máy đang đọc chậm: tua trình phát song song, bên nào có hình trước thì dùng bên đó
+        if (!SC.n || SC.ms > 800) {
+          const b = seek(s.el, t, false).then(() => elOK(s.el) ? s.el : null); let a = null;
+          if (!SC.p) { a = SC.p = scGet(s, t); a.finally(() => { SC.p = null; }); } // lượt trước chưa xong thì không hỏi chồng thêm
+          c = a ? await Promise.race([a.then(x => x || b), b.then(x => x || a)]) : await b;
+        } else c = await scGet(s, t);
+        if (S.playing) break; if (c && c === s.el) { put(c); updTime(); continue; }
+        // tay đã kéo tiếp: vẫn vẽ khung vừa có rồi mới lấy khung mới, để hình chạy liên tục
+        if (c) { put(c); updTime(); if (want) continue; if (!await sfWait(nap(c._far ? 70 : 180).then(() => 1)) || want) continue; if (S.playing) break; }
+      }
+      if (!c) { await seek(s.el, t, false); for (let k = 0; k < 6 && !want && !S.playing && (!elOK(s.el) || (k < 4 && NB && lumOf(s.el) < 1)); k++) await nap(60); if (S.playing) break; if (elOK(s.el) || !want) put(s.el); continue; }
+      // dừng tay: lấy đúng khung đó ở cỡ lớn cho nét
+      if (!f) { f = await sfWait(scGet(s, t, true)); if (want) continue; if (S.playing) break; if (f) put(f); }
+      // đứng yên nửa giây mới tua trình phát tới đó để bấm phát là chạy; đang cắt liên tục thì không tua, đỡ tranh chip
+      if (f && (!await sfWait(nap(450).then(() => 1)) || want)) continue; if (S.playing) break;
+      if (!await sfWait(seek(s.el, t, false).then(() => 1)) || want) continue; if (S.playing) break; if (f) continue;
+      // iPhone có lúc báo tua xong mà chưa có hình (vẽ ra màn đen): chờ thêm, vẫn chưa có thì giữ hình đang có
+      for (let k = 0; k < 14 && !want && !S.playing; k++) { if (elOK(s.el) && !(k < 13 && lumOf(s.el) < 2 && lumOf(c) > 10)) { put(s.el); break; } await nap(60); }
+      if (S.playing) break;
+    }
+  } finally { busy = false; }
+  updTime();
 }
 function kfBtn() { const b = $('#kfb'), c = S.sel && S.clips.find(x => x.id === S.sel); b.hidden = !c; if (c) b.classList.toggle('on', kfNear(c, kfTime(c)) >= 0); if (S.panel === 'tf' && S.tfUp) S.tfUp(); }
 function updTime() { kfBtn(); $('#time').innerHTML = fmt(S.t) + ' <i>/ ' + fmt(total()) + '</i>'; if (S.recmode && !hold) { const r = $('#rbtime'); if (r) r.textContent = ''; } }
@@ -2343,7 +2396,7 @@ function play() {
   closePanel(); unlockAll();
   if (S.t >= total() - 0.05) S.t = 0;
   sfxPrepare();
-  S.playing = true; pc = null; S.editT = null; playIcon();
+  S.playing = true; pc = null; S.editT = null; playIcon(); scHalt();
   alStart(S.t); guardAudio(() => { if (S.playing) { pc = null; alStart(S.t); } });
 }
 function pause() {
@@ -2426,7 +2479,7 @@ function previewRange(a, len, back) {
   unlockAll();
   const T = total(); a = Math.max(0, Math.min(a, T - 0.05));
   S.t = a; S.stopAt = Math.min(T, a + Math.max(0.3, len)); S.prevBack = back == null ? null : Math.min(back, T - 0.01);
-  S.playing = true; pc = null; playIcon(); renderTL();
+  S.playing = true; pc = null; playIcon(); scHalt(); renderTL();
   try { AC().resume && AC().resume(); alStart(a); } catch (e) {}
   guardAudio(() => { if (S.playing) { pc = null; alStart(S.t); } });
 }
@@ -2603,6 +2656,8 @@ function tick() {
     S.t = r.s + dur(r.c) + 0.0001; pc = null; v.pause();
     return;
   }
+  // trình phát đang tua hoặc chưa có hình: giữ hình đang có, không chớp ra màn đen
+  if (v.seeking || !elOK(v)) { const q = performance.now(); if (!v._sk) v._sk = q; if (q - v._sk < 8000) { syncScroll(); return; } } else v._sk = 0;
   /* trước đây vẽ lại 60 lần mỗi giây dù video chỉ có 30 khung: tốn gấp đôi chip và nóng máy */
   if (v.requestVideoFrameCallback && !v._fc) { v._fc = 1; v._fn = 0; const f = () => { v._fn++; v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f); }
   const now = performance.now(); if (v._fc && DRW.v === v && DRW.f === v._fn && DRW.c === r.c.id && now - DRW.t < 45) { syncScroll(); return; } DRW = { v, f: v._fn, c: r.c.id, t: now, n: DRW.n + 1 };
@@ -2721,27 +2776,37 @@ function tlPaint() {
   S.clips.forEach((c, i) => {
     const w = dur(c) * S.pps, s = S.src[c.src], el = kids[i], box = el && el.querySelector('.strip'), x0 = L; L += w;
     if (!s || !box) return; const TW = Math.max(30, el.clientHeight || 50), sp = c.sp || 1, off = c.a / sp * S.pps, v0 = Math.max(a0 - x0, 0) + off, v1 = Math.min(a1 - x0, w) + off;
-    if (v1 <= v0) { if (box._k) { box._k = ''; box.textContent = ''; } return; }
+    const M = box._m || (box._m = new Map()); if (v1 <= v0) { if (M.size) { M.clear(); box.textContent = ''; } return; }
     const k0 = Math.floor(v0 / TW), k1 = Math.ceil(v1 / TW), td = TW / S.pps * sp, q = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120].find(x => x >= td * 0.6) || 120, U = [];
     for (let k = k0; k < k1; k++) {
       const t = Math.min(s.dur - 0.05, Math.max(0, (k + 0.5) * td)), m = s.img ? 0 : Math.min(s.dur - 0.05, Math.round(t / q) * q), hit = !s.img && s.tc && s.tc.get(m.toFixed(2));
-      if (!hit && !s.img) need.push([s.id, m]); U.push(hit || (s.img ? s.thumbs[0] : s.thumbs[Math.min(s.thumbs.length - 1, Math.floor(t / (s.step || 1)))]) || '');
+      if (!hit && !s.img) need.push([s.id, m, Math.abs(x0 + (k + 0.5) * TW - off - S.t * S.pps)]); U.push(hit || (s.img ? s.thumbs[0] : s.thumbs[Math.min(s.thumbs.length - 1, Math.floor(t / (s.step || 1)))]) || '');
     }
-    const key = k0 + '|' + TW + '|' + U.map(u => u.length + u.slice(-24)).join(); if (box._k === key) return; box._k = key;
-    box.innerHTML = U.map((u, n) => u ? `<img alt="" src="${u}" style="left:${(k0 + n) * TW}px;width:${TW + 0.5}px">` : '').join('');
+    if (box._tw !== TW) { M.clear(); box.textContent = ''; box._tw = TW; }
+    for (const [k, im] of M) if (k < k0 || k >= k1) { im.remove(); M.delete(k); }
+    U.forEach((u, n) => { const k = k0 + n; let im = M.get(k); if (!u) { if (im) { im.remove(); M.delete(k); } return; } if (!im) { im = new Image(); im.alt = ''; im.style.left = k * TW + 'px'; im.style.width = TW + 0.5 + 'px'; M.set(k, im); box.appendChild(im); } if (im._u !== u) { im._u = u; im.src = u; } });
   });
-  TPQ = need.reverse(); if (TPQ.length && !TPRUN) tpRun();
+  // hình ở giữa màn hình lấy trước
+  TPQ = need.sort((p, q) => q[2] - p[2]); if (TPQ.length && !TPRUN) tpRun();
 }
+let SCRT = -1e9;
+const tcPut = (s, k, u) => { s.tc.set(k, u); if (s.tc.size > 320) { const f = s.tc.keys().next().value, o = s.tc.get(f); s.tc.delete(f); if (String(o).startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(o), 4000); } };
+async function scTiles(s, ts, h, sq, tol, thu) { try { const L = await inTime(NB.postMessage({ op: 'scTiles', k: scKey(s), ts, h, sq, tol }), 15000, 'chậm'); if (Array.isArray(L) && L.some(Boolean)) return L; } catch (e) { if (/không hỗ trợ/.test(String(e && e.message || e))) SC.off = true; } if (!thu) s.tbad = (s.tbad || 0) + 1; return null; }
 /* lấy hình nét đúng giây cần, làm nền khi máy rảnh */
 async function tpRun() {
   TPRUN = true; await nap(140); const c = document.createElement('canvas'); c.width = c.height = 168; const g = c.getContext('2d'); let v = null, sid = '';
   try {
     while (TPQ.length && !S.playing && !exporting && !hold && !document.hidden) {
       const [id, t] = TPQ.pop(), s = S.src[id]; if (!s || s.img) continue; s.tc = s.tc || new Map(); const k = t.toFixed(2); if (s.tc.has(k)) continue;
+      if (scKey(s) && !(s.tbad > 2)) { // iPhone đọc thẳng tệp gốc, mỗi lượt vài hình, không cần mở thêm trình phát
+        const G = [t]; while (G.length < 6 && TPQ.length && TPQ[TPQ.length - 1][0] === id) { const u = TPQ.pop()[1]; if (!s.tc.has(u.toFixed(2))) G.push(u); }
+        const L = await scTiles(s, G, 168, true, Math.max(0.05, Math.min(0.3, 13 / S.pps))); if (L) { G.forEach((u, i) => tcPut(s, u.toFixed(2), L[i] ? URL.createObjectURL(new Blob([fromB64(L[i])], { type: 'image/jpeg' })) : s.thumbs[0] || '')); tpSoon(); continue; }
+      }
+      if (performance.now() - SCRT < 260) { TPQ.push([id, t]); await nap(120); continue; }
       if (sid !== id) { if (v) { v.removeAttribute('src'); v.load(); v.remove(); } v = mkVideo(s.url, true); sid = id; await warm(v); }
-      await seek(v, t); if (v.readyState < 2 || !v.videoWidth) { s.tc.set(k, s.thumbs[0] || ''); continue; }
+      await seek(v, t); if (!elOK(v)) { tcPut(s, k, s.thumbs[0] || ''); continue; }
       const m = Math.min(v.videoWidth, v.videoHeight); g.imageSmoothingQuality = 'high'; g.drawImage(v, (v.videoWidth - m) / 2, (v.videoHeight - m) / 2, m, m, 0, 0, 168, 168);
-      s.tc.set(k, c.toDataURL('image/jpeg', 0.72)); if (s.tc.size > 320) s.tc.delete(s.tc.keys().next().value); tpSoon();
+      tcPut(s, k, c.toDataURL('image/jpeg', 0.72)); tpSoon();
     }
   } catch (e) {}
   if (v) { v.removeAttribute('src'); v.load(); v.remove(); } TPRUN = false;
@@ -2749,6 +2814,7 @@ async function tpRun() {
 function renderTL() {
   const T = total(), W = T * S.pps;
   content.style.width = `calc(100vw + ${Math.ceil(W)}px)`;
+  const oldS = new Map(); for (const e of $('#vrow').children) { const b = e.querySelector('.strip'); if (b && b._m && b._m.size) oldS.set(e.dataset.id, b); }
   $('#vrow').innerHTML = S.clips.map(c => {
     const s = S.src[c.src], w = Math.max(4, dur(c) * S.pps), sp = c.sp || 1, sel = c.id === S.sel;
     const bd = [sp !== 1 ? sp + 'x' : '', c.fx || c.ain || c.aout || c.alp ? '✦' : '', c.vol === 0 ? '🔇' : '', c.sfx && c.sfx.length ? '🔊' : ''].filter(Boolean).join(' ');
@@ -2756,6 +2822,7 @@ function renderTL() {
       (sel ? `<span class="lb">${dur(c).toFixed(1)}s</span>` : '') + (bd && w > 44 ? `<span class="badge">${bd}</span>` : '') +
       '<i class="h l"></i><i class="h r"></i>' + (c.kf || []).filter(k => k.t >= c.a - 0.01 && k.t <= c.b + 0.01).map(k => `<i class="kfm" data-kft="${k.t}" style="left:${(locT(c, k.t) * S.pps).toFixed(1)}px"></i>`).join('') + (S.clips.indexOf(c) > 0 ? `<button class="trb${c.tr ? ' on' : ''}" data-tr="${c.id}" aria-label="Chuyển cảnh"></button>` : '') + '</div>';
   }).join('');
+  if (oldS.size) for (const e of $('#vrow').children) { const b = oldS.get(e.dataset.id), n = b && e.querySelector('.strip'); if (n) { b.style.left = n.style.left; n.replaceWith(b); } }
   let s0 = 0, vx = '';
   const items = [], AIT = [];
   for (const c of S.clips) {
@@ -2883,8 +2950,8 @@ const TN = {
 function selIsImg() { const c = S.clips.find(x => x.id === S.sel); return !!(c && S.src[c.src] && S.src[c.src].img); }
 function renderTools() {
   const tsel = S.editT ? findText(S.editT) : null;
-  const keys = tsel ? (tsel.it.img || tsel.it.vid ? ['back', 'tedit', 'tblend', 'msk', 'tbeh', 'rmbg', 'tanim', 'tfull', 'tdup', 'tdel'] : ['back', 'tedit', 'ttpl', 'tfont', 'tstyle', 'tbeh', 'tfx', 'tfr', 'tblend', 'tanim', 'tfull', 'tdup', 'tdel'])
-    : S.sel ? (selIsImg() ? ['back', 'imgd', 'split', 'crop', 'ers', 'anim', 'fx', 'tf', 'mblur', 'bok', 'msk', 'rmbg', 'voice', 'sfx', 'dup', 'left', 'right', 'del'] : ['back', 'split', 'speed', 'vol', 'anim', 'tf', 'mblur', 'bok', 'msk', 'rev', 'crop', 'fx', 'ers', 'track', 'stab', 'freeze', 'rmbg', 'voice', 'sfx', 'ovl', 'dup', 'left', 'right', 'del'])
+  const keys = tsel ? (tsel.it.img || tsel.it.vid ? ['back', 'tedit', 'tblend', 'msk', 'tbeh', 'tdel', 'rmbg', 'tanim', 'tfull', 'tdup'] : ['back', 'tedit', 'ttpl', 'tfont', 'tstyle', 'tdel', 'tbeh', 'tfx', 'tfr', 'tblend', 'tanim', 'tfull', 'tdup'])
+    : S.sel ? (selIsImg() ? ['back', 'imgd', 'split', 'crop', 'anim', 'del', 'tf', 'fx', 'ers', 'mblur', 'bok', 'msk', 'rmbg', 'voice', 'sfx', 'dup', 'left', 'right'] : ['back', 'split', 'speed', 'vol', 'anim', 'del', 'tf', 'mblur', 'bok', 'msk', 'rev', 'crop', 'fx', 'ers', 'track', 'stab', 'freeze', 'rmbg', 'voice', 'sfx', 'ovl', 'dup', 'left', 'right'])
     : S.mode === 'audio' ? ['back', 'music', 'alay', 'rec', 'sfx', 'extract', 'dub', 'vf', 'clean', 'beat', 'mute']
     : S.mode === 'text' ? ['back', 'addt', 'caps', 'capset', 'script', 'hook', 'gtext', 'prod', 'sale']
     : S.mode === 'scene' ? ['back', 'lock', 'amix', 'shuffle', 'review', 'retake', 'pzoom']
@@ -2896,6 +2963,7 @@ function renderTools() {
   const GT = { ai: 'AI', audio: 'Âm thanh', text: 'Văn bản', scene: 'Cảnh', media: 'Lớp phủ', look: 'Hiệu ứng', frame: 'Tỷ lệ' };
   $('#tools').classList.toggle('sub', keys[0] === 'back');
   const gc = TC[S.sel || S.editT ? 'edit' : S.mode] || TC.edit;
+  const kind = keys.join(); if (renderTools.k !== kind) { renderTools.k = kind; $('#tools').scrollLeft = 0; }
   $('#tools').innerHTML = keys.map(k => `<button data-k="${k}" style="--tc:linear-gradient(135deg,${(TC[k] || gc).join(',')});--gc:${gc[0]}" class="${k === 'back' ? 'bk' : ''}${k === 'mute' && S.set.mute ? ' on' : ''}" aria-label="${TN[k] || 'Quay lại'}"><svg viewBox="0 0 24 24"><path d="${IC[k]}"/></svg>${k === 'back' ? (S.sel || S.editT ? '' : (GT[S.mode] || '')) : TN[k]}</button>`).join('');
 }
 function refresh(keepFrame) {
@@ -2935,19 +3003,24 @@ async function addSource(file, id = uid()) {
     tc.getContext('2d').drawImage(el, 0, 0, tc.width, tc.height); s.thumbs = [tc.toDataURL('image/jpeg', 0.6)];
     S.src[id] = s; return s;
   }
-  if (file instanceof NFile) await mediaUp(); let url = urlOf(file), el = mkVideo(url, true);
+  const nk = file instanceof NFile ? file._nf : ''; if (nk) await mediaUp(); let url = urlOf(file), el = mkVideo(url, true);
   await Promise.race([once(el, 'loadedmetadata', 15000), once(el, 'error', 15000)]);
   // máy nào không phát thẳng từ kho được thì nạp cả tệp như cách cũ
-  if (file instanceof NFile && !(await xcmFine(el))) { el.removeAttribute('src'); el.load(); el.remove(); file = await file.whole(); url = URL.createObjectURL(file); el = mkVideo(url, true); await once(el, 'loadedmetadata', 15000); }
+  if (file instanceof NFile && !(await xcmFine(el)) && file.size < 2.5e8) { el.removeAttribute('src'); el.load(); el.remove(); file = await file.whole(); url = URL.createObjectURL(file); el = mkVideo(url, true); await once(el, 'loadedmetadata', 15000); }
   const d = el.duration;
   if (!isFinite(d) || !d) { el.remove(); throw new Error('bad'); }
-  const s = { id, url, blob: file, name: file.name || 'video', dur: d, w: el.videoWidth || 720, h: el.videoHeight || 1280, el, thumbs: [], step: 1 };
+  const s = { id, url, blob: file, name: file.name || 'video', dur: d, w: el.videoWidth || 720, h: el.videoHeight || 1280, el, nk, thumbs: [], step: 1 };
   S.src[id] = s;
   await warm(el); el.pause(); el.muted = true;
   makeThumbs(s);
   return s;
 }
 async function makeThumbs(s) {
+  if (scKey(s)) {
+    const n = Math.min(120, Math.max(2, Math.ceil(s.dur))), st = s.dur / n, T = []; let ok = true;
+    for (let i = 0; i < n && ok; i += 8) { const L = await scTiles(s, Array.from({ length: Math.min(8, n - i) }, (_, k) => (i + k + 0.5) * st), 100, false, Math.min(2, st / 2)); if (!L) { ok = false; break; } L.forEach((b, k) => { T[i + k] = b ? 'data:image/jpeg;base64,' + b : T[i + k - 1] || ''; }); if (S.src[s.id] !== s) return; s.step = st; s.thumbs = T.slice(); if (i) tpSoon(); else renderTL(); }
+    if (ok) { renderTL(); return; }
+  }
   const v = mkVideo(s.url, true); await warm(v);
   const n = s.dur > 150 ? 24 : Math.min(60, Math.max(2, Math.ceil(s.dur))); s.step = s.dur / n;
   const c = document.createElement('canvas'); c.height = 100; c.width = Math.max(40, Math.round(100 * s.w / s.h)); const g = c.getContext('2d');
@@ -4964,7 +5037,7 @@ window.addEventListener('pointerup', atEnd); window.addEventListener('pointercan
 $('#arow').addEventListener('pointerdown', e => { if (e.target.closest('.ah')) return; const el = e.target.closest('[data-vc]'); if (el) lpArm(e, 'voice', el.dataset.vc, el); });
 ['click'].forEach(t => { for (const id of ['#vrow', '#arow']) $(id).addEventListener(t, e => { if (performance.now() < noClickUntil) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); });
 tl.addEventListener('scroll', () => {
-  tpSoon();
+  tpSoon(); if (!S.playing) SCRT = performance.now();
   if (Math.abs(tl.scrollLeft - lastSet) < 1.5) return;
   lastSet = -1e9; if (S.playing) pause();
   S.t = Math.min(total(), Math.max(0, tl.scrollLeft / S.pps)); updTime(); showFrame();
@@ -5116,13 +5189,13 @@ function openLayer(id) {
   if (S.playing) pause();
   openPanel('al', '♪ ' + L.name, `
     <p class="note">Bắt đầu ở ${fmt(L.t0)} · dài ${fmt(alDur(L))}. Kéo lớp trên dòng thời gian để dời chỗ.</p>
+    <div class="grid"><button id="alcut">✂️ Cắt tại chỗ đang xem</button><button id="alx" class="red">🗑 Xoá lớp</button></div>
     <div class="lab"><span>Âm lượng</span><b id="alvv">${Math.round((L.vol ?? 1) * 100)}%</b></div><input type="range" id="alv" min="0" max="4" step="0.05" value="${L.vol ?? 1}">
     <div class="lab"><span>Hiện dần</span><b id="alfiv">${(L.fi || 0).toFixed(1)}s</b></div><input type="range" id="alfi" min="0" max="3" step="0.1" value="${L.fi || 0}">
     <div class="lab"><span>Tắt dần</span><b id="alfov">${(L.fo || 0).toFixed(1)}s</b></div><input type="range" id="alfo" min="0" max="3" step="0.1" value="${L.fo || 0}">
     <div class="grid">
       <button id="alhere">⏱ Dời tới chỗ đang xem</button><button id="alstart">⏮ Dời về đầu video</button>
-      <button id="alcut">✂️ Cắt tại chỗ đang xem</button><button id="aldup">⧉ Nhân đôi</button>
-      <button id="alplay">▶ Nghe lớp này</button><button id="alx" class="red">🗑 Xoá lớp</button>
+      <button id="aldup">⧉ Nhân đôi</button><button id="alplay">▶ Nghe lớp này</button>
     </div>`, b => {
     const sl = (id2, k, f, lab) => b.querySelector('#' + id2).oninput = e => { L[k] = +e.target.value; b.querySelector('#' + id2 + 'v').textContent = f(L[k]); save(); livePreview(L.t0, Math.min(4, alDur(L)), L.t0); };
     sl('alv', 'vol', v => Math.round(v * 100) + '%'); sl('alfi', 'fi', v => v.toFixed(1) + 's'); sl('alfo', 'fo', v => v.toFixed(1) + 's');
@@ -5381,7 +5454,7 @@ function tidyNode(root) {
 }
 { const mo = new MutationObserver(M => { for (const m of M) for (const n of m.addedNodes) if (n.isConnected && (n.nodeType === 1 || n.nodeType === 3)) { try { tidyNode(n); } catch (e) {} } }); for (const q of ['#panel', '#home', '#xo', '#recbar', '#toast']) { const e = document.querySelector(q); if (e) { try { tidyNode(e); } catch (x) {} mo.observe(e, { childList: true, subtree: true }); } } }
 setTimeout(() => gemInit(), 200);
-window.XV = { get wpLoad() { return wpLoad; }, get wpAdd() { return wpAdd; }, get wpParts() { return wpParts; }, get WP() { return WP; }, get wpTextF() { return wpText; }, get NBx() { return NB; }, get newProjectF() { return newProject; }, get goHomeF() { return goHome; }, get deleteProjectF() { return deleteProject; }, get wrPlan() { return wrPlan; }, get wrEst() { return wrEst; }, get wrAsk() { return wrAsk; }, get wrFixAsk() { return wrFixAsk; }, get wrSec() { return wrSec; }, get vRate() { return vRate; }, get vrSet() { return vrSet; }, get VRT() { return VRT; }, get wrOk() { return wrOk; }, get TXCx() { return TXC; }, get oneCaps() { return oneCaps; }, get rdV() { return rdV; }, get oneEdit() { return oneEdit; }, get oneReread() { return oneReread; }, get nxBenchF() { return nxBench; }, get fastVersionF() { return fastVersion; }, get pickVideoCfgF() { return pickVideoCfg; }, get openVidF() { return openVid; }, get nxVersionF() { return nxVersion; }, get nxStartF() { return nxStart; }, get nxReadyF() { return nxReady; }, get imgDiffF() { return imgDiff; }, get DRW() { return DRW; }, get CWH() { return [CW, CH, CR]; }, get CAPF() { return CAPF; }, get capFSet() { return capFSet; }, get NXX() { return NXX; }, get NxRec() { return NxRec; }, get nxPlan() { return nxPlan; }, get nxDry() { return nxDry; }, get nxFlat() { return nxFlat; }, get nxNo() { return nxNo; }, get orders() { return orders; }, get outSize() { return outSize; }, set LOOKMAX(v) { LOOKMAX = v; }, get XTn() { return XT; }, get nxSay() { return nxSay; }, get smoothBgF() { return smoothBg; }, get dzIds() { return Object.keys(DZ); }, set NXRx(v) { NXR = v; }, set XLIVEx(v) { XLIVE = v; }, set VARx(v) { VAR = v; }, get TRSx() { return TRS; }, get drawF() { return draw; }, get XPx() { return XP; }, get UNIQx() { return UNIQ; }, set UNIQx(v) { UNIQ = v; }, set TXOx(v) { TXO = v; }, get CXG() { return CXG; }, get CXN() { return CXN; }, get capSz() { return capSz; }, get FONTS_OK() { return FONTS_OK; }, get looked2D() { return looked2D; }, get lookPar() { return lookPar; }, get LW() { return LW; }, set LW(v) { LW = v; }, set CPUOFF(v) { CPUOFF = v; }, get CPUOFF() { return CPUOFF; }, get encFlows() { return encFlows; }, get FrameSrc() { return FrameSrc; }, get outBlob() { return outBlob; }, get importFiles() { return importFiles; }, get startExport() { return startExport; }, get imgDiff() { return imgDiff; }, get XT() { return XT; }, get XGS() { return XGS; }, get xtSay() { return xtSay; }, get GpuOut() { return GpuOut; }, get Rec() { return Rec; }, get ONEP() { return ONEP; }, get voPrune() { return voPrune; }, get vb() { return vb; }, get AC() { return AC; }, get rebuildAudio() { return rebuildAudio; }, get healAudio() { return healAudio; }, set AUDEL(v) { AUDEL = v; }, get GPT() { return GPT; }, get gptOp() { return gptOp; }, get gptWrite() { return gptWrite; }, get wrRead() { return wrRead; }, get openWrite() { return openWrite; }, get oneOps() { return oneOps; }, get gemUse() { return gemUse; }, get gemPut() { return gemPut; }, get gemKeys() { return gemKeys; }, get gemRaw() { return gemRaw; }, get gemInit() { return gemInit; }, get openGem() { return openGem; }, get rrV() { return rrV; }, get locV() { return locV; }, get FISH() { return FISH; }, get f0Med() { return f0Med; }, get cxWords() { return cxWords; }, get CAPR() { return CAPR.map(i => TPL[i].n + ':' + TPL[i].font); }, get CAPI() { return CAPI; }, get CX() { return CX; }, get drawText() { return drawText; }, get viSay() { return viSay; }, get ttsBuf() { return ttsBuf; }, get renderAudio() { return renderAudio; }, get shufScenes() { return shufScenes; },  get gemSay() { return gemSay; }, get alignLines() { return alignLines; }, get openMyVoice() { return openMyVoice; }, get MV() { return MV; },  get oneWish() { return oneWish; }, get oneP() { return oneP; },  get TPL() { return TPL; }, get DZ() { return DZ; }, get dzRows() { return dzRows; }, get dT() { return drawText; }, get newText() { return newText; }, get tplApply() { return tplApply; },  get gemAsk() { return gemAsk; }, get lrN() { return lrN; }, get lrOcr() { return lrOcr; }, get LRN() { return LRN; }, get lrCuts() { return lrCuts; }, get lrMusic() { return lrMusic; }, get lsPanel() { return lsPanel; }, get LSV() { return LSV; }, get lsOpen() { return lsOpen; }, get lsInfo() { return lsInfo; }, get coGo() { return coGo; }, get lrStat() { return lrStat; }, get lrLut() { return lrLut; }, get lrOwn() { return lrOwn; }, get moodBuf2() { return moodBuf; }, get LSMORE() { return LSMORE; },  get erFind() { return erFind; }, get tempoBuf() { return tempoBuf; }, get ONE() { return ONE; }, get dubRun() { return dubRun; }, get eraseOf() { return eraseOf; }, get erTrack() { return erTrack; }, get ERS() { return ERS; }, get CMDHELP2() { return CMDHELP2; }, get askDo() { return askDo; }, get GEM() { return GEM; },  get askLen() { return askLen; }, get FrameSrc() { return FrameSrc; }, get srcAudio() { return srcAudio; }, get tidyNode() { return tidyNode; }, get askDo() { return askDo; }, get askSplit() { return askSplit; }, get CHAT() { return CHAT; }, get moodBuf() { return moodBuf; }, get MOODS() { return MOODS; }, get lutFromImage() { return lutFromImage; }, get showFrame() { return showFrame; }, get mkParse() { return mkParse; }, get MK() { return MK; }, get mkPrep() { return mkPrep; }, get mkNeeds() { return mkNeeds; }, get mkCanvas() { return mkCanvas; }, get facesAt() { return facesAt; }, get beautify() { return beautify; }, get cubeParse() { return cubeParse; }, get lutGet() { return lutGet; }, get bokehOf() { return bokehOf; }, get cpuMode() { return cpuMode; }, get LUT0() { return LUT0; }, get draw() { return draw; }, get tplCapture() { return tplCapture; }, get tplApply2() { return tplApply2; }, get makeBackup() { return makeBackup; }, get readBackup() { return readBackup; }, get skList() { return skList; }, get FAV() { return FAV; }, get looked2D() { return looked2D; }, get lookVals() { return lookVals; }, get looked() { return looked; }, get goHome() { return goHome; }, get IDB() { return IDB; }, get BGX() { return BGX; }, get srcT() { return srcT; }, get locT() { return locT; }, get rateT() { return rateT; }, get dur() { return dur; }, get kfAt() { return kfAt; }, get act() { return act; }, get reverseClip() { return reverseClip; }, get renderAudio() { return renderAudio; }, get ALOOP() { return ALOOP; }, get animDemo() { return animDemo; }, get aList() { return aList; }, get SFX100() { return SFX100; }, get SFXHQ() { return SFXHQ; }, get SFXHQBUF() { return SFXHQBUF; }, get renderHQ() { return renderHQ; }, get SFXCAT() { return SFXCAT; }, get SFX() { return SFX; }, get TRS() { return TRS; }, get TRX() { return TRX; }, get trDemo() { return trDemo; }, get trCat() { return trCat; }, get trFor() { return trFor; }, get TRPV() { return TRPV; }, get makeVar() { return makeVar; }, set ac(x) { ac = x; }, get AUDEL() { return AUDEL; }, get elPlay() { return elPlay; }, get stabilize() { return stabilize; }, get stabAt() { return stabAt; }, get looked2D() { return looked2D; }, get CPU2D() { return CPU2D; }, get keepN() { return KEEPN; }, get bgJob() { return bgJob; }, set exporting(x) { exporting = x; }, get CLIPG() { return CLIPG; }, get orders() { return orders; }, get looked() { return looked; }, get lumOf() { return lumOf; }, get gl() { return gl; }, set GLBAD(x) { GLBAD = x; }, get GLBAD() { return GLBAD; }, get googleSay() { return googleSay; }, get mmsSay() { return mmsSay; }, get ac() { return ac; }, heal: () => healAudio(), get IDBW() { return IDBW; }, get phonemize() { return phonemize; }, get ortLib() { return ortLib; }, get piperSay() { return piperSay; } };
+window.XV = { get vb() { return vb; }, get onePlaceF() { return onePlace; }, get previewRangeF() { return previewRange; }, get SC() { return SC; }, get frameAtF() { return frameAt; }, get seekF() { return seek; }, get scGetF() { return scGet; }, get makeThumbsF() { return makeThumbs; }, get addSourceF() { return addSource; }, get nativeKeepF() { return nativeKeep; }, get refreshF() { return refresh; }, get showFrameF() { return showFrame; }, get tlPaintF() { return tlPaint; }, get wpLoad() { return wpLoad; }, get wpAdd() { return wpAdd; }, get wpParts() { return wpParts; }, get WP() { return WP; }, get wpTextF() { return wpText; }, get NBx() { return NB; }, get newProjectF() { return newProject; }, get goHomeF() { return goHome; }, get deleteProjectF() { return deleteProject; }, get wrPlan() { return wrPlan; }, get wrEst() { return wrEst; }, get wrAsk() { return wrAsk; }, get wrFixAsk() { return wrFixAsk; }, get wrSec() { return wrSec; }, get vRate() { return vRate; }, get vrSet() { return vrSet; }, get VRT() { return VRT; }, get wrOk() { return wrOk; }, get TXCx() { return TXC; }, get oneCaps() { return oneCaps; }, get rdV() { return rdV; }, get oneEdit() { return oneEdit; }, get oneReread() { return oneReread; }, get nxBenchF() { return nxBench; }, get fastVersionF() { return fastVersion; }, get pickVideoCfgF() { return pickVideoCfg; }, get openVidF() { return openVid; }, get nxVersionF() { return nxVersion; }, get nxStartF() { return nxStart; }, get nxReadyF() { return nxReady; }, get imgDiffF() { return imgDiff; }, get DRW() { return DRW; }, get CWH() { return [CW, CH, CR]; }, get CAPF() { return CAPF; }, get capFSet() { return capFSet; }, get NXX() { return NXX; }, get NxRec() { return NxRec; }, get nxPlan() { return nxPlan; }, get nxDry() { return nxDry; }, get nxFlat() { return nxFlat; }, get nxNo() { return nxNo; }, get orders() { return orders; }, get outSize() { return outSize; }, set LOOKMAX(v) { LOOKMAX = v; }, get XTn() { return XT; }, get nxSay() { return nxSay; }, get smoothBgF() { return smoothBg; }, get dzIds() { return Object.keys(DZ); }, set NXRx(v) { NXR = v; }, set XLIVEx(v) { XLIVE = v; }, set VARx(v) { VAR = v; }, get TRSx() { return TRS; }, get drawF() { return draw; }, get XPx() { return XP; }, get UNIQx() { return UNIQ; }, set UNIQx(v) { UNIQ = v; }, set TXOx(v) { TXO = v; }, get CXG() { return CXG; }, get CXN() { return CXN; }, get capSz() { return capSz; }, get FONTS_OK() { return FONTS_OK; }, get looked2D() { return looked2D; }, get lookPar() { return lookPar; }, get LW() { return LW; }, set LW(v) { LW = v; }, set CPUOFF(v) { CPUOFF = v; }, get CPUOFF() { return CPUOFF; }, get encFlows() { return encFlows; }, get FrameSrc() { return FrameSrc; }, get outBlob() { return outBlob; }, get importFiles() { return importFiles; }, get startExport() { return startExport; }, get imgDiff() { return imgDiff; }, get XT() { return XT; }, get XGS() { return XGS; }, get xtSay() { return xtSay; }, get GpuOut() { return GpuOut; }, get Rec() { return Rec; }, get ONEP() { return ONEP; }, get voPrune() { return voPrune; }, get vb() { return vb; }, get AC() { return AC; }, get rebuildAudio() { return rebuildAudio; }, get healAudio() { return healAudio; }, set AUDEL(v) { AUDEL = v; }, get GPT() { return GPT; }, get gptOp() { return gptOp; }, get gptWrite() { return gptWrite; }, get wrRead() { return wrRead; }, get openWrite() { return openWrite; }, get oneOps() { return oneOps; }, get gemUse() { return gemUse; }, get gemPut() { return gemPut; }, get gemKeys() { return gemKeys; }, get gemRaw() { return gemRaw; }, get gemInit() { return gemInit; }, get openGem() { return openGem; }, get rrV() { return rrV; }, get locV() { return locV; }, get FISH() { return FISH; }, get f0Med() { return f0Med; }, get cxWords() { return cxWords; }, get CAPR() { return CAPR.map(i => TPL[i].n + ':' + TPL[i].font); }, get CAPI() { return CAPI; }, get CX() { return CX; }, get drawText() { return drawText; }, get viSay() { return viSay; }, get ttsBuf() { return ttsBuf; }, get renderAudio() { return renderAudio; }, get shufScenes() { return shufScenes; },  get gemSay() { return gemSay; }, get alignLines() { return alignLines; }, get openMyVoice() { return openMyVoice; }, get MV() { return MV; },  get oneWish() { return oneWish; }, get oneP() { return oneP; },  get TPL() { return TPL; }, get DZ() { return DZ; }, get dzRows() { return dzRows; }, get dT() { return drawText; }, get newText() { return newText; }, get tplApply() { return tplApply; },  get gemAsk() { return gemAsk; }, get lrN() { return lrN; }, get lrOcr() { return lrOcr; }, get LRN() { return LRN; }, get lrCuts() { return lrCuts; }, get lrMusic() { return lrMusic; }, get lsPanel() { return lsPanel; }, get LSV() { return LSV; }, get lsOpen() { return lsOpen; }, get lsInfo() { return lsInfo; }, get coGo() { return coGo; }, get lrStat() { return lrStat; }, get lrLut() { return lrLut; }, get lrOwn() { return lrOwn; }, get moodBuf2() { return moodBuf; }, get LSMORE() { return LSMORE; },  get erFind() { return erFind; }, get tempoBuf() { return tempoBuf; }, get ONE() { return ONE; }, get dubRun() { return dubRun; }, get eraseOf() { return eraseOf; }, get erTrack() { return erTrack; }, get ERS() { return ERS; }, get CMDHELP2() { return CMDHELP2; }, get askDo() { return askDo; }, get GEM() { return GEM; },  get askLen() { return askLen; }, get FrameSrc() { return FrameSrc; }, get srcAudio() { return srcAudio; }, get tidyNode() { return tidyNode; }, get askDo() { return askDo; }, get askSplit() { return askSplit; }, get CHAT() { return CHAT; }, get moodBuf() { return moodBuf; }, get MOODS() { return MOODS; }, get lutFromImage() { return lutFromImage; }, get showFrame() { return showFrame; }, get mkParse() { return mkParse; }, get MK() { return MK; }, get mkPrep() { return mkPrep; }, get mkNeeds() { return mkNeeds; }, get mkCanvas() { return mkCanvas; }, get facesAt() { return facesAt; }, get beautify() { return beautify; }, get cubeParse() { return cubeParse; }, get lutGet() { return lutGet; }, get bokehOf() { return bokehOf; }, get cpuMode() { return cpuMode; }, get LUT0() { return LUT0; }, get draw() { return draw; }, get tplCapture() { return tplCapture; }, get tplApply2() { return tplApply2; }, get makeBackup() { return makeBackup; }, get readBackup() { return readBackup; }, get skList() { return skList; }, get FAV() { return FAV; }, get looked2D() { return looked2D; }, get lookVals() { return lookVals; }, get looked() { return looked; }, get goHome() { return goHome; }, get IDB() { return IDB; }, get BGX() { return BGX; }, get srcT() { return srcT; }, get locT() { return locT; }, get rateT() { return rateT; }, get dur() { return dur; }, get kfAt() { return kfAt; }, get act() { return act; }, get reverseClip() { return reverseClip; }, get renderAudio() { return renderAudio; }, get ALOOP() { return ALOOP; }, get animDemo() { return animDemo; }, get aList() { return aList; }, get SFX100() { return SFX100; }, get SFXHQ() { return SFXHQ; }, get SFXHQBUF() { return SFXHQBUF; }, get renderHQ() { return renderHQ; }, get SFXCAT() { return SFXCAT; }, get SFX() { return SFX; }, get TRS() { return TRS; }, get TRX() { return TRX; }, get trDemo() { return trDemo; }, get trCat() { return trCat; }, get trFor() { return trFor; }, get TRPV() { return TRPV; }, get makeVar() { return makeVar; }, set ac(x) { ac = x; }, get AUDEL() { return AUDEL; }, get elPlay() { return elPlay; }, get stabilize() { return stabilize; }, get stabAt() { return stabAt; }, get looked2D() { return looked2D; }, get CPU2D() { return CPU2D; }, get keepN() { return KEEPN; }, get bgJob() { return bgJob; }, set exporting(x) { exporting = x; }, get CLIPG() { return CLIPG; }, get orders() { return orders; }, get looked() { return looked; }, get lumOf() { return lumOf; }, get gl() { return gl; }, set GLBAD(x) { GLBAD = x; }, get GLBAD() { return GLBAD; }, get googleSay() { return googleSay; }, get mmsSay() { return mmsSay; }, get ac() { return ac; }, heal: () => healAudio(), get IDBW() { return IDBW; }, get phonemize() { return phonemize; }, get ortLib() { return ortLib; }, get piperSay() { return piperSay; } };
 /* ---- Google Cloud Text-to-Speech (online, cần khoá API của Google) ---- */
 const GVOICES = [['Chirp3-HD-Aoede', 'Aoede · nữ HD'], ['Chirp3-HD-Kore', 'Kore · nữ HD'], ['Chirp3-HD-Leda', 'Leda · nữ HD'], ['Chirp3-HD-Zephyr', 'Zephyr · nữ HD'],
   ['Chirp3-HD-Puck', 'Puck · nam HD'], ['Chirp3-HD-Charon', 'Charon · nam HD'], ['Chirp3-HD-Fenrir', 'Fenrir · nam HD'], ['Chirp3-HD-Orus', 'Orus · nam HD'],
@@ -8094,12 +8167,14 @@ async function frameAt(t, W, H, clean) {
   const r = at(t); if (!r) return null;
   const s = S.src[r.c.src]; if (!s) return null;
   // khung xem trước và ảnh thu nhỏ dùng chung một trình phát: chờ nhau, không tua chồng lên nhau (tua chồng thì ảnh bị đen)
-  let w8 = 0; while (busy && w8++ < 100) await new Promise(q => setTimeout(q, 15)); const own = !busy; if (own) busy = true;
-  try { if (!s.img) { await seek(s.el, srcT(r.c, r.local)); for (let i = 0; i < 40 && (s.el.seeking || s.el.readyState < 2); i++) await new Promise(q => setTimeout(q, 20)); }
+  // iPhone đọc thẳng được tệp gốc thì khỏi cần trình phát, nhanh hơn nhiều với video dài
+  let v = null; if (scKey(s)) try { const k = Math.max(H, W * s.h / s.w); v = await scShot(s, srcT(r.c, r.local), k * Math.max(1, (r.c.tf && r.c.tf.s) || 1)); } catch (e) {}
+  let w8 = 0; if (!v) sfCut(); while (!v && busy && w8++ < 100) await new Promise(q => setTimeout(q, 15)); const own = !v && !busy; if (own) busy = true;
+  try { if (!s.img && !v) { await seek(s.el, srcT(r.c, r.local)); for (let i = 0; i < 40 && (s.el.seeking || s.el.readyState < 2); i++) await new Promise(q => setTimeout(q, 20)); }
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const keep = S.gtexts, kt = r.c.texts;
   if (clean) { S.gtexts = []; r.c.texts = []; }
-  try { draw(cv.getContext('2d'), s.el, r.c, r.local, W, H, t, r.i); } finally { if (clean) { S.gtexts = keep; r.c.texts = kt; } }
+  try { draw(cv.getContext('2d'), v || s.el, r.c, r.local, W, H, t, r.i); } finally { if (clean) { S.gtexts = keep; r.c.texts = kt; } }
   return cv; } finally { if (own) { busy = false; if (want) showFrame(); } }
 }
 function frameScore(cv) {

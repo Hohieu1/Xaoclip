@@ -4,29 +4,10 @@ permissions: { contents: read, checks: write }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-26, mode: keo }, { os: macos-26, mode: keocu }, { os: macos-15, mode: keo } ] } }
-    timeout-minutes: 70
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-26, mode: vuot, ios: 26 }, { os: macos-15, mode: vuot, ios: 18 }, { os: macos-15, mode: vuotcu, ios: 18 }, { os: macos-26, mode: phat, ios: 26 }, { os: macos-26, mode: phatcu, ios: 26 } ] } }
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          unzip -oq XaoClip.zip; case '${{ matrix.mode }}' in *cu) true;; *) false;; esac && cp simtest/cu152.html Web/index.html; cp simtest/*.js Web/; echo "window.MODE='${{ matrix.mode }}'" > Web/mode.js
-          python3 - <<'P'
-          p='Web/index.html'; s=open(p,encoding='utf8').read(); i=s.rindex('</body>') if '</body>' in s else len(s)
-          open(p,'w',encoding='utf8').write(s[:i]+'<script src="mode.js"></script><script src="clip.js"></script><script src="hdr.js"></script><script src="num.js"></script><script src="sim.js"></script>'+s[i:])
-          P
-          set -o pipefail; brew install xcodegen >/dev/null; X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"; xcodebuild -version; case '${{ matrix.mode }}' in keo*) nohup bash simtest/long.sh '${{ matrix.mode }}' > long.log 2>&1 & ;; esac; bash get-ort.sh && xcodegen generate
-          xcrun simctl list devices available | grep iPhone | head -20
-          xcodebuild -project XaoClip.xcodeproj -scheme XaoClip -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E ": error:|BUILD|Undefined|_Ort" | sort -u | tail -60; ls -d build/Build/Products/Debug-iphonesimulator/*.app
-      - if: matrix.mode != 'dich'
-        env: { GT: '${{ github.token }}', MODE: '${{ matrix.mode }}' }
-        run: |
-          ID=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | tail -1 | grep -oE "[0-9A-F-]{36}"); echo $ID; xcrun simctl boot $ID; xcrun simctl bootstatus $ID | tail -1
-          APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app); xcrun simctl install $ID "$APP"
-          for s in microphone photos photos-add camera speech-recognition; do xcrun simctl privacy $ID grant $s vn.xaoclip.app || true; done
-          case "$MODE" in keo*) for i in $(seq 1 200); do [ -f long.ok ] && break; sleep 3; done; tail -3 long.log; D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); mkdir -p "$D/Documents/XaoClip"; ls -la long.mov; cp -c long.mov "$D/Documents/XaoClip/src%3Adai.bin" || cp long.mov "$D/Documents/XaoClip/src%3Adai.bin"; echo "{\"bin\":1,\"type\":\"video/quicktime\",\"name\":\"dai.mov\",\"size\":$(stat -f%z long.mov)}" > "$D/Documents/XaoClip/src%3Adai.json"; cat "$D/Documents/XaoClip/src%3Adai.json";; esac; mkdir -p out; python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models; SIMCTL_CHILD_XC_GPT_BASE=http://127.0.0.1:8099 xcrun simctl launch $ID vn.xaoclip.app
-          D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); echo $D
-          for i in $(seq 1 150); do sleep 8; L=$(find "$D" -name "simlog0.json" | head -1); if [ -n "$L" ] && [ ! -f bg ] && grep -q "^DOI NEN" "$L"; then touch bg; xcrun simctl launch $ID com.apple.Preferences; sleep 45; xcrun simctl launch $ID vn.xaoclip.app; fi; if [ -n "$L" ] && [ ! -f shot.jpg ] && grep -q "^CHUP" "$L"; then xcrun simctl io $ID screenshot --type=jpeg shot.jpg; sips -Z 1300 shot.jpg >/dev/null; fi; if [ -n "$L" ]; then N=$(wc -l < "$L" | tr -d " "); if [ "$N" != "$PN" ]; then PN=$N; grep -v "^ANH" "$L" | tail -45 | cut -c1-1300 > now.txt; python3 -c "import json,os;t=open('now.txt',errors='replace').read();d={'name':'log-'+os.environ['MODE'],'head_sha':os.environ['GITHUB_SHA'],'status':'in_progress','output':{'title':'log','summary':t[-60000:] or 'x'}};json.dump(d,open('now.json','w'))"; if [ -z "$CR" ]; then CR=$(curl -s -X POST -H "Authorization: Bearer $GT" -H "Accept: application/vnd.github+json" https://api.github.com/repos/$GITHUB_REPOSITORY/check-runs -d @now.json | python3 -c "import json,sys;print(json.load(sys.stdin).get('id',''))"); else curl -s -o /dev/null -X PATCH -H "Authorization: Bearer $GT" -H "Accept: application/vnd.github+json" https://api.github.com/repos/$GITHUB_REPOSITORY/check-runs/$CR -d @now.json; fi; fi; fi; if [ -n "$L" ] && grep -qE "^(END|HONG)" "$L"; then break; fi; done
-          xcrun simctl terminate $ID vn.xaoclip.app; sleep 2; SIMCTL_CHILD_XC_GPT_BASE=http://127.0.0.1:8099 xcrun simctl launch $ID vn.xaoclip.app; sleep 3
-          find "$D" -name "sim*.json" -exec cp {} out/ \;
-          echo ===OUTS; for o in $(find "$D" -name "*out*" -size +100k | head -8); do echo "$o $(stat -f%z "$o")"; cp "$o" out/$(basename "$o").mov 2>/dev/null; done; echo ===LOG; for f in out/simlog*.json; do echo "-- $f"; cat "$f"; echo; done; echo ===OCR;  echo; echo ===MOCK; grep -v "^GET" mock.log | tail -60; echo ===SHOT; [ -f shot.jpg ] && base64 -i shot.jpg | fold -w 3000 | sed "s/^/MANHINH /"; echo ===CRASH; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -iE "xaoclip|WebContent" || echo khong co
-          xcrun simctl spawn $ID launchctl list | grep -i xaoclip || echo APP DA TAT; true
+      - run: bash simtest/build.sh ${{ matrix.mode }}
+      - env: { GT: '${{ github.token }}' }
+        run: bash simtest/run.sh ${{ matrix.mode }} ${{ matrix.ios }}

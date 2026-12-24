@@ -16,7 +16,7 @@ func nang(_ a: URL, _ b: URL, _ codec: AVVideoCodecType, _ br: Int) -> Bool {
   i.markAsFinished(); let g = DispatchSemaphore(value: 0); w.finishWriting { g.signal() }; g.wait(); return w.status == .completed && n == 240
 }
 let a = URL(fileURLWithPath: CommandLine.arguments[1]), mid = URL(fileURLWithPath: "nang.mov"), out = URL(fileURLWithPath: CommandLine.arguments[2]); var dung = mid
-if nang(a, mid, .hevc, 40_000_000) { print("hevc nang") } else if nang(a, mid, .h264, 40_000_000) { print("h264 nang") } else { print("khong nen duoc, dung ban nhe"); dung = a }
+if CommandLine.arguments.count > 3 && CommandLine.arguments[3] == "nhe" { print("ban nhe"); dung = a } else if nang(a, mid, .hevc, 40_000_000) { print("hevc nang") } else if nang(a, mid, .h264, 40_000_000) { print("h264 nang") } else { print("khong nen duoc, dung ban nhe"); dung = a }
 let src = AVURLAsset(url: dung), c = AVMutableComposition(), t = c.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)!, v = src.tracks(withMediaType: .video)[0]
 t.preferredTransform = v.preferredTransform; let one = CMTimeRange(start: .zero, duration: CMTime(value: 240, timescale: 30))
 for i in 0..<32 { try! t.insertTimeRange(one, of: v, at: CMTime(value: CMTimeValue(240 * i), timescale: 30)) }
