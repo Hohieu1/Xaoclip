@@ -24,7 +24,7 @@ if(co&&/^nx(hai|so)$/.test(window.MODE)){const M=window.MODE,a=await xuat('XUAT 
 if(M==='nxhai')await xuat('XUAT ROI APP',9000);
 else{S.set.nx=false;const b=await xuat('XUAT CU');S.set.nx=true;for(const k in a){if(!b[k])continue;const D=a[k].map((x,i)=>{const y=b[k][i];let s=0;for(let j=0;j<x.length;j+=4)s+=Math.abs(x[j]-y[j])+Math.abs(x[j+1]-y[j+1])+Math.abs(x[j+2]-y[j+2]);return +(s/(36*64*3)).toFixed(2)});await log('SO',k,D)}}}
 if(co&&window.MODE==='nx4k'){const G0=S.gtexts.slice(),C0=JSON.parse(JSON.stringify(S.clips));await log('CHU',G0.map(t=>[t.cap?'phude':'tieude',t.s||'',(t.img||'').length]));await nx1('NX4KDU',2160);S.gtexts=G0.filter(t=>!t.cap);await nx1('NX4KTIEUDE',2160);S.gtexts=G0.filter(t=>t.cap);await nx1('NX4KPHUDE',2160);S.gtexts=[];await nx1('NX4KKHONGCHU',2160);S.set.lk&&await log('LK',S.set.lk);S.gtexts=G0;await nx1('NX1440DU',1440)}
-if(window.MODE==='nxtr'){const c0=JSON.parse(JSON.stringify(S.clips[0]));S.gtexts=[];S.set.res=540;S.set.fps=30;S.set.pbar=false;
+if(window.MODE==='nxtr'){const c0=JSON.parse(JSON.stringify(S.clips[0]));S.gtexts=[];S.set.res=720;S.set.fps=30;S.set.pbar=false;
 const mk=(i,o)=>({...JSON.parse(JSON.stringify(c0)),id:'q'+i,a:i%2?1.4:.1,b:i%2?2.3:1.0,texts:[],tr:'',fx:'',ain:'',aout:'',alp:'',tf:{s:1,x:0,y:0,rot:0,fit:'fill'},...o});
 const khung=async o=>{const F=new XV.FrameSrc({blob:o.blob||await XV.outBlob(o)});await F.init();const N=F.samples.length,R=[];for(let i=0;i<N;i++)R.push(tn(await F.frameAt(i/30+.004)));return[F,R]};
 const kem=(x,y)=>{let s=0,m=0;for(let j=0;j<x.length;j+=4){const d=Math.abs(x[j]-y[j])+Math.abs(x[j+1]-y[j+1])+Math.abs(x[j+2]-y[j+2]);s+=d;if(d>m)m=d}return[s/(36*64*3),m/3]};
