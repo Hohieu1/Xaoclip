@@ -15,6 +15,6 @@ const xuat=async n=>{if(!Q('#onall')){XV.act.one();await nap(900)}if(Q('#xo'))Q(
 let co=await dung('Hồ cá nhà mình đục mãi không trong\nMình thử thay cái máy lọc này\nChạy êm mà nước trong hẳn sau một đêm');if(!co)co=await dung('');
 if(co){const M=window.MODE;
 if(M==='gia'||M==='giacu'){Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));if(M==='giacu'){XV.LW=null;XV.CPUOFF='thu'}await log('LW',!!XV.LW);await xuat(M==='gia'?'NEN GIA MOI':'NEN GIA CU')}
-else{let on=1;(async()=>{while(XV.XT.n<15)await nap(200);let a=XV.XT.n,t=performance.now(),i=0;await log('DOI NEN');while(on&&i<60){await X({op:'tick',ms:5000});const n=XV.XT.n,z=performance.now();await log('NHIP',document.hidden?'NGOAI APP':'trong app',((n-a)/(z-t)*1000).toFixed(1)+' khung/giay','tong',n);a=n;t=z;i++}})();await xuat('ROI APP THAT');on=0}
+else{if(M==='thatcu'){XV.LW=null;XV.CPUOFF='thu'}let on=1;(async()=>{while(XV.XT.n<15)await nap(200);let a=XV.XT.n,t=performance.now(),i=0;await log('DOI NEN');while(on&&i<60){await X({op:'tick',ms:5000});const n=XV.XT.n,z=performance.now();await log('NHIP',document.hidden?'NGOAI APP':'trong app',((n-a)/(z-t)*1000).toFixed(1)+' khung/giay','tong',n);a=n;t=z;i++}})();await xuat('ROI APP THAT');on=0}
 await log('CPU',XV.CPUOFF,XV.XGS.dc,XV.XT);await log('KEY',Object.keys(localStorage).filter(k=>/gpu|enc1/.test(k)).map(k=>k+'='+localStorage[k]))}
 await log('END')}catch(e){await log('HONG',String(e&&e.message||e),String(e&&e.stack||'').slice(0,300))}})();
