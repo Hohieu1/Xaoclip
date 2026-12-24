@@ -4,7 +4,7 @@ permissions: { contents: read, checks: write }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: nxdem }, { os: macos-26, mode: nxso } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: nxdem }, { os: macos-26, mode: nxdem }, { os: macos-15, mode: nxso } ] } }
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
