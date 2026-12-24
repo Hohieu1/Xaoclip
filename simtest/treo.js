@@ -21,7 +21,7 @@ window.TREO=async function({log,X,nap,wait,Q,tx,dung,S,set}){
  window.CHAM=cham;
  const bai='Hồ cá nhà mình trước đây nước đục suốt\nCá lờ đờ mà mình không biết vì sao\nMình thử thả mấy viên vi sinh này vào\nMỗi lần chỉ cần một viên cho hồ nhỏ\nViên tan từ từ nên không làm cá sốc\nSau vài hôm nước nhìn trong hẳn\nĐáy hồ cũng đỡ cặn bám hơn trước\nMình thay nước ít hơn mà hồ vẫn sạch\nAnh em nuôi cá cảnh có thể thử xem sao\nNhớ xem kỹ hướng dẫn trên bao bì trước khi dùng';
  G.gap=0;t=performance.now();const ok=await dung(bai);await log('DUNG 5 BAN',ok,Math.round((performance.now()-t)/1000)+'s','luong chinh dung lau nhat',Math.round(G.gap)+'ms',G.L.filter(z=>z[1]>700).slice(0,30).map(z=>z[1]));if(!ok){await log('HONG khong dung duoc ban');return}
- await nap(2500);await log('CAC BAN',XV.ONE.D.map(d=>[d.st&&JSON.parse(typeof d.st==='string'?d.st:JSON.stringify(d.st)).clips.length]),'nguon',new Set(S.clips.map(c=>c.src)).size,'trinh phat',document.querySelectorAll('video').length);
+ await nap(2500);await log('CAC BAN',XV.ONE.D.map(d=>d.sub),'nguon',Object.keys(S.src).length,'trinh phat',document.querySelectorAll('video').length);
  const chay=()=>S.playing&&S.t>.12;
  for(const k of[1,2,0,3,4]){await cham('ban '+(k+1),'BAM',`[data-on="${k}"]`,{cuon:1,xong:chay,nghi:9000});await log('.. dang phat',S.playing,'toi giay',S.t.toFixed(2),'trinh phat',document.querySelectorAll('video').length)}
  await cham('bam dung','BAM','#play',{xong:()=>!S.playing,nghi:1500});await cham('bam phat','BAM','#play',{xong:chay,nghi:6000});await cham('doi ban luc dang phat','BAM','[data-on="1"]',{cuon:1,xong:()=>XV.ONE&&XV.ONE.pick===1,nghi:4000});
