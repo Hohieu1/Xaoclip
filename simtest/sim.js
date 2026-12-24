@@ -13,4 +13,6 @@ await log('badstate',await X({op:'gptLogin'}));await nap(1500);
 await log('SONG SONG',await Promise.all([1,2,3].map(()=>X({op:'gptAsk',model:'tot',text:'a'}))).then(r=>r.map(x=>x.text?'ok':x)));
 XV.openWrite();await nap(1500);await log('BANG',(document.querySelector('#pb').innerText||'').slice(-260));
 await log('PBSET',await X({op:'pbSet',text:'abc'}));
+const AU=async n=>{const a=XV.AC(),b=a.createBuffer(1,a.sampleRate*4,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.sin(i/20)*.2;XV.vb.start('t',{buf:b},0,4,0);const t0=XV.vb.currentTime;await nap(700);const r={bo:a.state,giong:[t0,XV.vb.currentTime],keu:!XV.vb.paused,cung:XV.vb.cx===XV.AC()};await log(n,r)};
+await AU('TRUOC KHI ROI APP');let seen=0;document.addEventListener('visibilitychange',()=>log('VIS',document.hidden));await log('DOI NEN');for(let i=0;i<90&&!seen;i++){await nap(1000);if(document.hidden)seen=1}for(let i=0;i<60&&document.hidden;i++)await nap(1000);await nap(2500);await log('SUA',await XV.healAudio());await AU('SAU KHI QUAY LAI');
 await log('END')}catch(e){await log('HONG',String(e&&e.message||e))}})();
