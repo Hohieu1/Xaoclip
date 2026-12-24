@@ -4,7 +4,7 @@ permissions: { contents: read, checks: write }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-26, mode: vuot, ios: 26 }, { os: macos-15, mode: vuot, ios: 18 }, { os: macos-15, mode: vuotcu, ios: 18 }, { os: macos-26, mode: phat, ios: 26 }, { os: macos-26, mode: phatcu, ios: 26 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-26, mode: vuot, ios: 26 }, { os: macos-15, mode: vuot, ios: 18 }, { os: macos-26, mode: phat, ios: 26 }, { os: macos-26, mode: quet1, ios: 26 }, { os: macos-26, mode: quet2, ios: 26 } ] } }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
