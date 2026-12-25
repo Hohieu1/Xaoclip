@@ -23,6 +23,7 @@ if(/^khi/.test(window.MODE)){if(await dung('Hồ cá nhà mình đục mãi khô
 if(window.MODE==='raim'){window.XV_DAI=768;await window.IM({log,X,nap,wait,Q,tx,dung,S,set});await log('END');return}
 if(/^rabaix?$/.test(window.MODE)){window.XV_DAI=768;await window.BAI({log,X,nap,wait,Q,tx,S,set,xuat});await log('END');return}
 if(/^doan[kp]?$/.test(window.MODE)){await window.DOAN({log,X,nap,wait,Q,tx,S});await log('END');return}
+if(window.MODE==='doi'){await window.DOI({log,X,nap,wait,Q,tx,S,set});await log('END');return}
 if(window.MODE==='lop'){await window.LOP({log,X,nap,wait,Q,tx,S,set});await log('END');return}
 if(window.MODE==='ra'){window.XV_DAI=768;await window.RA({log,X,nap,wait,Q,tx,dung,S,set});await log('END');return}
 if(window.MODE==='npt'){await window.TREO({log,X,nap,wait,Q,tx,dung,S,set});await log('END');return}

@@ -14,6 +14,7 @@ for k,(n,L) in D.items():
     while i<len(L):
         dm=min((x[0] for x in L[i:] if x[0]>d),default=None)
         if dm is None: break
+        if L[i][0]<=d: break
         B=[]; j=i
         while j<len(L) and L[j][0]>d:
             if L[j][0]==dm or (not B): B.append((L[j][1],j))
