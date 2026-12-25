@@ -19,6 +19,8 @@ nhieu(){ D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); mkdir -p "
 case "$M" in keo*|vuot*|phat*|quet*|treo*|nha*|np*) for i in $(seq 1 300); do [ -f long.ok ] && break; sleep 3; done; tail -3 long.log; ls -la long.mov; dai;; esac
 case "$M" in treo*|nha*|np*) nhieu;; esac
 mkdir -p out
+case "$M" in np*|treo*) xcrun -sdk iphonesimulator swiftc -O -target $(uname -m)-apple-ios17.0-simulator simtest/dec.swift -o dec 2>/dev/null; echo "=== truoc khi mo app"; uptime; xcrun simctl spawn $ID $PWD/dec $PWD/d1.mov $PWD/d2.mov $PWD/d3.mov $PWD/d4.mov
+ (for i in $(seq 1 60); do sleep 6; echo "TOP $(date +%T) $(ps -Ao %cpu,comm -r | sed 1d | head -9 | awk '{n=$2;for(i=3;i<=NF;i++)n=n" "$i;sub(".*/","",n);printf "%s %s | ",$1,substr(n,1,28)}')"; done > top.txt) & ;; esac
 case "$M" in nx*|xn|shd|anh|gpt|ban5*|treo*|nha*|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
 case "$M" in
  vuot*|treo*|nha*) (export TEST_RUNNER_XC_GPT_BASE=http://127.0.0.1:8099; nohup xcodebuild test-without-building -project XaoClip.xcodeproj -scheme XaoClip -destination "platform=iOS Simulator,id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &)
@@ -36,14 +38,16 @@ for i in $(seq 1 ${3:-420}); do sleep 7; D=$(xcrun simctl get_app_container $ID 
  if [ "$N" != "$PN" ]; then PN=$N; python3 -c "import json,os;t=open('now.txt',errors='replace').read();d={'name':'log-'+os.environ['MODE']+'-'+os.environ.get('WANT',''),'head_sha':os.environ['GITHUB_SHA'],'status':'in_progress','output':{'title':'log','summary':t[-60000:] or 'x'}};json.dump(d,open('now.json','w'))"
   if [ -z "$CR" ]; then CR=$(curl -s -X POST -H "Authorization: Bearer $GT" -H "Accept: application/vnd.github+json" https://api.github.com/repos/$GITHUB_REPOSITORY/check-runs -d @now.json | python3 -c "import json,sys;print(json.load(sys.stdin).get('id',''))"); else curl -s -o /dev/null -X PATCH -H "Authorization: Bearer $GT" -H "Accept: application/vnd.github+json" https://api.github.com/repos/$GITHUB_REPOSITORY/check-runs/$CR -d @now.json; fi; fi
  if [ -n "$L" ] && grep -qE "^(END|HONG)" "$L"; then break; fi
+ if [ -f ui.log ] && grep -aqE "Testing started completed|TEST (SUCCEEDED|FAILED|EXECUTE)" ui.log; then echo "BO CHAM DA XONG"; sleep 4; break; fi
  if ls "$D/Documents/XaoClip" 2>/dev/null | grep -q "simlog1"; then echo "APP DA NAP LAI TRANG"; sleep 5; break; fi
 done
 [ -f rec.pid ] && { kill -INT $(cat rec.pid); sleep 6; ls -la rec.mov; }
 D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); find "$D" -name "sim*.json" -exec cp {} out/ \;
+[ -f dec ] && { echo "=== sau khi thu"; uptime; xcrun simctl spawn $ID $PWD/dec $PWD/d1.mov $PWD/d2.mov $PWD/d3.mov $PWD/d4.mov; }; [ -f top.txt ] && cat top.txt
 echo ===LOG; for f in out/simlog*.json; do echo "-- $f"; cat "$f"; echo; done; echo ===MOCK; [ -f mock.log ] && grep -v "^GET" mock.log | tail -60
 echo ===UI; [ -f ui.log ] && grep -aE "UIPHA|error|Test Case|Testing|crash" ui.log | tail -50 | cut -c1-400
 [ -f canh.log ] && { echo ===TREO; tail -n 400 canh.log | cut -c1-1700; }
 echo ===SHOT; for f in shot1.jpg shot2.jpg shot3.jpg shot4.jpg; do [ -f $f ] && base64 -i $f | fold -w 3000 | sed "s/^/MANHINH /"; [ -f $f ] && echo "MANHINH ---"; done
-if [ -f rec.mov ] && case "$M" in np*) true;; *) false;; esac; then K=$(grep -m1 "^KHUNG" out/simlog0.json | python3 -c "import re,sys;print(','.join(re.findall(r'[-\d.]+',sys.stdin.read())[:6]))"); swiftc -O simtest/dem.swift -o dem && ./dem rec.mov $K; elif [ -f rec.mov ]; then Y=$(grep -m1 "^SAN" out/simlog0.json | python3 -c "import re,sys;a=re.findall(r'\d+',sys.stdin.read());print(int(a[0])/int(a[1]))"); swiftc -O simtest/slit.swift -o slit && ./slit rec.mov $Y; for k in 0 1 2; do [ -f slit$k.jpg ] && base64 -i slit$k.jpg | fold -w 3000 | sed "s/^/SLIT$k /"; done; fi
+if [ -f rec.mov ] && case "$M" in np*) true;; *) false;; esac; then K=$(grep -m1 "^KHUNG" out/simlog0.json | python3 -c "import re,sys;print(','.join(re.findall(r'[-\d.]+',sys.stdin.read())[:6]))"); swiftc -O simtest/dem.swift -o dem && ./dem rec.mov $K; elif [ -f rec.mov ] && [ -z "$CHUOI" ]; then Y=$(grep -m1 "^SAN" out/simlog0.json | python3 -c "import re,sys;a=re.findall(r'\d+',sys.stdin.read());print(int(a[0])/int(a[1]))"); swiftc -O simtest/slit.swift -o slit && ./slit rec.mov $Y; for k in 0 1 2; do [ -f slit$k.jpg ] && base64 -i slit$k.jpg | fold -w 3000 | sed "s/^/SLIT$k /"; done; fi
 echo ===CRASH; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -iE "xaoclip|WebContent" || echo khong co
 xcrun simctl spawn $ID launchctl list | grep -i xaoclip || echo APP DA TAT; true

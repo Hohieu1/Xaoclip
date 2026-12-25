@@ -1,7 +1,7 @@
 // do phan phat bang chip tren may gia lap: 12 video nang, moi ban ~20 canh
 window.NPT=async function({log,X,nap,wait,Q,tx,S,set}){
  const C0=JSON.parse(JSON.stringify(S.clips[0])),K=[...Array(12)].map((_,i)=>'d'+(i+1)),D=k=>14-(k%6);
- await X({op:'kvPut',k:'proj:dp',v:JSON.stringify({clips:K.map((k,i)=>({...JSON.parse(JSON.stringify(C0)),id:'kk'+i,src:k,a:0,b:D(i)-.1,texts:[]})),src:K,set:{},gtexts:[]})});
+ await X({op:'kvPut',k:'proj:dp',v:JSON.stringify({clips:[...K.map((k,i)=>({...JSON.parse(JSON.stringify(C0)),id:'kk'+i,src:k,a:0,b:D(i)-.1,texts:[]})),{...JSON.parse(JSON.stringify(C0)),id:'kkg',a:0,b:4,texts:[]}],src:[...K,C0.src],set:{},gtexts:[]})});
  let pl=[];try{pl=JSON.parse(await X({op:'kvGet',k:'plist'})||'[]')}catch(e){}pl.unshift({id:'dp',name:'12 video',upd:Date.now(),dur:140,n:12,thumb:''});await X({op:'kvPut',k:'plist',v:JSON.stringify(pl)});
  let g0=0,lr=0;const rf=()=>{const n=performance.now();if(lr)g0=Math.max(g0,n-lr);lr=n;requestAnimationFrame(rf)};rf();
  XV.goHome();await nap(1500);let t=performance.now();g0=0;Q('[data-open="dp"]').click();const co=await wait(()=>S.clips.length>=12&&S.clips.every(c=>S.src[c.src]&&S.src[c.src].w),240000);

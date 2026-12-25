@@ -21,7 +21,7 @@ window.TREO=async function({log,X,nap,wait,Q,tx,dung,S,set}){
  window.CHAM=cham;
  const bai='Hồ cá nhà mình trước đây nước đục suốt\nCá lờ đờ mà mình không biết vì sao\nMình thử thả mấy viên vi sinh này vào\nMỗi lần chỉ cần một viên cho hồ nhỏ\nViên tan từ từ nên không làm cá sốc\nSau vài hôm nước nhìn trong hẳn\nĐáy hồ cũng đỡ cặn bám hơn trước\nMình thay nước ít hơn mà hồ vẫn sạch\nAnh em nuôi cá cảnh có thể thử xem sao\nNhớ xem kỹ hướng dẫn trên bao bì trước khi dùng';
  G.gap=0;t=performance.now();const ok=await dung(bai);await log('DUNG 5 BAN',ok,Math.round((performance.now()-t)/1000)+'s','luong chinh dung lau nhat',Math.round(G.gap)+'ms',G.L.filter(z=>z[1]>700).slice(0,30).map(z=>z[1]));if(!ok){await log('HONG khong dung duoc ban');return}
- await nap(2500);await log('CAC BAN',XV.ONE.D.map(d=>d.sub),'nguon',Object.keys(S.src).length,'trinh phat',document.querySelectorAll('video').length);
+ await log('CAT TEP',XV.HTTPN,'dung sau khi xong',G.L.slice(-6));await nap(2500);await log('CAC BAN',XV.ONE.D.map(d=>d.sub),'nguon',Object.keys(S.src).length,'trinh phat',document.querySelectorAll('video').length);
  const chay=()=>S.playing&&S.t>.12;
  for(const k of[1,2,0,3,4]){await cham('ban '+(k+1),'BAM',`[data-on="${k}"]`,{cuon:1,xong:chay,nghi:9000});await log('.. dang phat',S.playing,'toi giay',S.t.toFixed(2),'trinh phat',document.querySelectorAll('video').length)}
  await cham('bam dung','BAM','#play',{xong:()=>!S.playing,nghi:1500});await cham('bam phat','BAM','#play',{xong:chay,nghi:6000});await cham('doi ban luc dang phat','BAM','[data-on="1"]',{cuon:1,xong:()=>XV.ONE&&XV.ONE.pick===1,nghi:4000});
@@ -30,4 +30,4 @@ window.TREO=async function({log,X,nap,wait,Q,tx,dung,S,set}){
  await cham('dung ban nay','BAM','#onk',{cuon:1,xong:()=>Q('#panel').hidden||S.panel!=='one',nghi:2500});
  if(Q('#panel')&&!Q('#panel').hidden)Q('#pok').click();await nap(1200);
  if(window.TREO2)await window.TREO2({log,X,nap,wait,Q,tx,S,set,cham,G,chay});
- mk.textContent='TOADO HET 0 0 0 0 0 0 0 0 0';await nap(3000)};
+ await log('CAT TEP CUOI',XV.HTTPN);await log('END');mk.textContent='TOADO HET 0 0 0 0 0 0 0 0 0';await nap(3000)};
