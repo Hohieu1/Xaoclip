@@ -2,7 +2,7 @@
 const log=async(...a)=>{LG.push(a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '));try{await X({op:'kvPut',k:'simlog'+B,v:LG.join('\n')})}catch(e){}};
 try{B=+(await X({op:'kvGet',k:'simboot'})||0)}catch(e){}await X({op:'kvPut',k:'simboot',v:String(B+1)});
 window.addEventListener('error',e=>log('JSERR',e.message,e.lineno));window.addEventListener('unhandledrejection',e=>log('JSREJ',String(e.reason&&e.reason.message||e.reason).slice(0,160)));await log('BOOT',B);window.confirm=()=>true;const nap=t=>new Promise(r=>setTimeout(r,t));await nap(3000);if(B>0){await log('END');return}
-try{const f=new File([Uint8Array.from(atob(CLIP),c=>c.charCodeAt(0))],'rot.mp4',{type:'video/mp4'});await XV.importFiles([f]);await nap(2500);const S=XS;await log('SRC',S.clips.length,Object.values(S.src).map(s=>[s.w,s.h,s.dur]),new Date().toISOString(),'VE',typeof VideoEncoder,typeof VideoDecoder);
+try{const f=new File([Uint8Array.from(atob(CLIP),c=>c.charCodeAt(0))],'rot.mp4',{type:'video/mp4'});await XV.importFiles([f]);await nap(2500);for(let i=0;i<60&&!XS.clips.length;i++){if(i===25)await XV.importFiles([f]).catch(e=>log('NHAP LOI',String(e)));await nap(1000)}const S=XS;await log('SRC',S.clips.length,Object.values(S.src).map(s=>[s.w,s.h,s.dur]),new Date().toISOString(),'VE',typeof VideoEncoder,typeof VideoDecoder);
 const Q=q=>document.querySelector(q),tx=q=>(Q(q)||{innerText:''}).innerText.replace(/\s+/g,' ').trim();
 const wait=async(f,ms)=>{const t=performance.now();while(performance.now()-t<ms){if(f())return true;await nap(300)}return false};
 const set=(q,v)=>{const e=Q(q);if(!e)return;e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};
