@@ -4,7 +4,7 @@ permissions: { contents: read, checks: write }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: rabai, ios: 18 }, { os: macos-26, mode: rabai, ios: 26 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: rabai, ios: 18 }, { os: macos-26, mode: rabai, ios: 26 }, { os: macos-15-intel, mode: rabai, ios: 18 } ] } }
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
