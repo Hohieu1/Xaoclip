@@ -23,7 +23,7 @@ case "$M" in np*|ra|treo*) xcrun -sdk iphonesimulator swiftc -O -target $(uname 
  (for i in $(seq 1 120); do sleep 6; echo "TOP $(date +%T) $(ps -Ao %cpu,comm -r | sed 1d | head -9 | awk '{n=$2;for(i=3;i<=NF;i++)n=n" "$i;sub(".*/","",n);printf "%s %s | ",$1,substr(n,1,28)}') RSS $(ps -axo rss,comm | grep -E "WebKit.WebContent|WebKit.GPU|XaoClip$" | awk '{n=$2;sub(".*[./]","",n);printf "%s=%dMB ",n,$1/1024}')"; done > top.txt) & ;; esac
 case "$M" in nx*|npt|ra|khi*|xn|shd|anh|gpt|ban5*|treo*|nha*|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
 case "$M" in
- vuot*|treo*|nha*) (export TEST_RUNNER_XC_GPT_BASE=http://127.0.0.1:8099; nohup xcodebuild test-without-building -project XaoClip.xcodeproj -scheme XaoClip -destination "platform=iOS Simulator,id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &)
+ vuot*|treo*|nha*|doan*) (export TEST_RUNNER_XC_GPT_BASE=http://127.0.0.1:8099; nohup xcodebuild test-without-building -project XaoClip.xcodeproj -scheme XaoClip -destination "platform=iOS Simulator,id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &)
   case "$M" in treo*|nha*) nohup bash simtest/canh.sh $ID > canh.log 2>&1 &;; esac;;
  *) SIMCTL_CHILD_XC_GPT_BASE=http://127.0.0.1:8099 xcrun simctl launch $ID vn.xaoclip.app;;
 esac

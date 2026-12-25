@@ -23,6 +23,15 @@
   [p liftUpAtOffset:t0 + d + g + 0.002];
   return p;
 }
+- (id)giu:(CGPoint)a toi:(CGPoint)b trong:(double)d {
+  id p = [[NSClassFromString(@"XCPointerEventPath") alloc] initForTouchAtPoint:a offset:0];
+  [p moveToPoint:CGPointMake(a.x + 0.5, a.y) atOffset:0.65];
+  int n = (int)MAX(4, d * 60);
+  for (int i = 1; i <= n; i++) [p moveToPoint:CGPointMake(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n) atOffset:0.65 + d * i / n];
+  [p moveToPoint:CGPointMake(b.x, b.y + 0.5) atOffset:0.65 + d + 1.4];
+  [p liftUpAtOffset:0.65 + d + 1.42];
+  return p;
+}
 - (id)cham:(CGPoint)a luc:(double)t0 {
   id p = [[NSClassFromString(@"XCPointerEventPath") alloc] initForTouchAtPoint:a offset:t0];
   [p liftUpAtOffset:t0 + 0.08];
@@ -70,6 +79,7 @@
     if ([kieu isEqualToString:@"BAM"]) [self phat:kieu cac:@[[self cham:tach luc:0]]];
     else if ([kieu isEqualToString:@"BAMNHANH"]) [self phat:kieu cac:@[[self cham:tach luc:0], [self cham:tach luc:0.35], [self cham:tach luc:0.7]]];
     else if ([kieu isEqualToString:@"KEO"]) [self phat:kieu cac:@[[self vuot:tach toi:xoa trong:[q[7] doubleValue] / 1000.0 luc:0 giu:0.3]]];
+    else if ([kieu isEqualToString:@"GIU"]) [self phat:kieu cac:@[[self giu:tach toi:xoa trong:[q[7] doubleValue] / 1000.0]]];
     else if ([kieu isEqualToString:@"VUOT"]) [self phat:kieu cac:@[[self vuot:tach toi:xoa trong:0.14 luc:0 giu:0]]];
     else if ([kieu isEqualToString:@"CHUM"]) { double r1 = [q[5] doubleValue] / 2, r2 = [q[6] doubleValue] / 2; [self phat:kieu cac:@[[self vuot:CGPointMake(tach.x - r1, tach.y) toi:CGPointMake(tach.x - r2, tach.y) trong:1.2 luc:0 giu:0.1], [self vuot:CGPointMake(tach.x + r1, tach.y) toi:CGPointMake(tach.x + r2, tach.y) trong:1.2 luc:0 giu:0.1]]]; }
     else if ([kieu isEqualToString:@"TACH1"]) [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0], [self cham:tach luc:0.42]]];
@@ -86,7 +96,7 @@
     else if ([kieu isEqualToString:@"YENKEO"]) { [self phat:kieu cac:@[[self cham:tach luc:0]]]; [NSThread sleepForTimeInterval:0.5]; [self phat:@"YENKEO2" cac:@[[self vuot:A toi:C trong:1.0 luc:0 giu:0.4]]]; }
     else if ([kieu isEqualToString:@"TROIKEO"]) { [self phat:kieu cac:@[[self vuot:A toi:B trong:0.12 luc:0 giu:0]]]; [NSThread sleepForTimeInterval:0.6]; [self phat:@"TROIKEO2" cac:@[[self vuot:A toi:C trong:1.0 luc:0 giu:0.4]]]; }
     else NSLog(@"UIPHA khong biet %@", kieu);
-    [NSThread sleepForTimeInterval:([@[@"BAM", @"BAMNHANH", @"KEO", @"VUOT", @"CHUM"] containsObject:kieu] ? 0.3 : 3)];
+    [NSThread sleepForTimeInterval:([@[@"BAM", @"BAMNHANH", @"KEO", @"GIU", @"VUOT", @"CHUM"] containsObject:kieu] ? 0.3 : 3)];
   }
 }
 @end
