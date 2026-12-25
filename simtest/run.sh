@@ -1,5 +1,5 @@
 # $1 = che do, $2 = ban iOS muon dung (18 hoac 26)
-M=$1; export MODE=$M WANT=$2
+M=$1; export MODE=$M WANT=$2; xcrun simctl list runtimes | grep iOS
 ID=$(python3 - <<'P'
 import json,subprocess,os
 d=json.loads(subprocess.run(['xcrun','simctl','list','devices','available','-j'],capture_output=True,text=True).stdout)['devices']; L=[]
