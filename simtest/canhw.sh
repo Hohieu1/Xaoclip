@@ -1,0 +1,4 @@
+# trang dung qua 3 giay: lay mau tien trinh trang, tien trinh do hoa, app de biet dang ket o dau
+ID=$1; k=0; m=0; while [ $k -lt 900 ] && [ $m -lt 14 ]; do k=$((k+1)); sleep 1; D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data 2>/dev/null); L="$D/Documents/XaoClip/simlog0.json"; [ -f "$L" ] || continue; grep -q "^END" "$L" && exit 0
+ N=$(find "$D/Documents" -name "*nhip*" 2>/dev/null | head -1); [ -z "$N" ] && continue; A=$(( $(date +%s) - $(stat -f %m "$N") )); [ $A -lt 4 ] && continue; m=$((m+1)); echo "@@ $(date +%T) trang dung $A giay | $(tail -1 "$L" | cut -c1-70) | $(uptime | sed 's/.*load/load/')"
+ for T in WebKit.WebContent WebKit.GPU XaoClip.app/XaoClip; do for P in $(ps -axo pid=,command= | grep "$T" | grep -v grep | awk '{print $1}' | head -2); do sample $P 1 5 -mayDie -file sy.txt >/dev/null 2>&1; echo "-- $T $P $(ps -o %cpu=,state= -p $P)"; python3 simtest/mau.py sy.txt 2>&1 | head -14; done; done; done

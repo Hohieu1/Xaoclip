@@ -28,6 +28,7 @@ case "$M" in
  *) SIMCTL_CHILD_XC_GPT_BASE=http://127.0.0.1:8099 xcrun simctl launch $ID vn.xaoclip.app;;
 esac
 case "$M" in lop*) nohup bash simtest/canhx.sh $ID > canhx.log 2>&1 &;; esac
+case "$M" in doi*) nohup bash simtest/canhw.sh $ID > canhx.log 2>&1 &;; esac
 CR=""; PN=""
 for i in $(seq 1 ${3:-420}); do sleep 7; D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data 2>/dev/null); L=$(find "$D" -name "simlog0.json" 2>/dev/null | head -1)
  if [ -n "$L" ]; then
