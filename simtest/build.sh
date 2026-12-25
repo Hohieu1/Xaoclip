@@ -25,5 +25,5 @@ brew install xcodegen >/dev/null 2>&1 || true; X=$(ls -d /Applications/Xcode_26*
 case "$M" in *+*|keo*|vuot*|phat*|quet*|treo*|nha*|np*) nohup bash simtest/long.sh "$M" > long.log 2>&1 & ;; esac
 bash get-ort.sh && xcodegen generate
 VIEC=build; case "+$M" in *+vuot*|*+treo*|*+nha*) VIEC=build-for-testing;; esac
-set +e; xcodebuild -project XaoClip.xcodeproj -scheme XaoClip -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO $VIEC > xb.log 2>&1; R=$?
+set +e; xcodebuild -project XaoClip.xcodeproj -scheme XaoClip -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O $VIEC > xb.log 2>&1; R=$?
 grep -E ": error:|BUILD|Undefined|error: " xb.log | sort -u | tail -40; ls -d build/Build/Products/Debug-iphonesimulator/*.app; exit $R
