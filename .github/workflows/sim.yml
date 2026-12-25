@@ -4,10 +4,10 @@ permissions: { contents: read, checks: write }
 jobs:
   sim:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: npm, ios: 26 }, { os: macos-15, mode: treon, ios: 26 }, { os: macos-15, mode: xn, ios: 18 }, { os: macos-26, mode: npm, ios: 26 } ] } }
-    timeout-minutes: 75
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, mode: npm+np+treon+quet2+quet3+quet1, ios: 26 }, { os: macos-15, mode: npm+np+vuot+phat+ban5+treon, ios: 18 } ] } }
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - run: bash simtest/build.sh ${{ matrix.mode }}
       - env: { GT: '${{ github.token }}' }
-        run: bash simtest/run.sh ${{ matrix.mode }} ${{ matrix.ios }}
+        run: bash simtest/chuoi.sh ${{ matrix.mode }} ${{ matrix.ios }}
