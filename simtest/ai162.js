@@ -15,7 +15,7 @@ window.TIENG=tieng;window.TXS=TX;window.XOATX=()=>{ID.clear();TX.length=0};
 const doc=text=>{let L=text.replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean),o=[];for(const l of L){const long=/<long pause>/.test(l),t=l.replace(/<[^>]+>/g,'').trim();if(t)o.push([t,long?CF.nghi:.3+rd()*.15])}
   // moi: ban cu khong co the thi dua vao dong trong
   if(CF.sot&&o.length>8){o.splice(5,1)}return o};
-const stt=m=>{if(CF.sttloi)throw new Error('khong nghe duoc');const u=Uint8Array.from(atob(m.b64),c=>c.charCodeAt(0)),d=new DataView(u.buffer),sr=d.getUint32(24,true),x=new Int16Array(u.buffer.slice(44)),h=Math.round(sr*.01),N=Math.floor(x.length/h),v=[];for(let i=0;i<N;i++){let s=0;for(let j=0;j<h;j++)s+=Math.abs(x[i*h+j]);v.push(s/h>900)}
+const stt=m=>{if(CF.sttloi===2)return new Promise(()=>{});if(CF.sttloi)throw new Error('khong nghe duoc');const u=Uint8Array.from(atob(m.b64),c=>c.charCodeAt(0)),d=new DataView(u.buffer),sr=d.getUint32(24,true),x=new Int16Array(u.buffer.slice(44)),h=Math.round(sr*.01),N=Math.floor(x.length/h),v=[];for(let i=0;i<N;i++){let s=0;for(let j=0;j<h;j++)s+=Math.abs(x[i*h+j]);v.push(s/h>900)}
   const S=[];let a=-1,z=0;for(let i=0;i<=N;i++){if(i<N&&v[i]){if(a<0)a=i;z=i}else if(a>=0&&(i-z>8||i>=N)){if(z-a>12)S.push([a,z+1]);a=-1}}const W=[];
   for(const[p,e]of S){let c=0;for(let i=p*h+1;i<e*h;i++)if((x[i-1]<0)!==(x[i]<0))c++;const f=c/2/((e-p)*h/sr),k=Math.round((f-300)/23),t=TX[k];if(!t)continue;const w=t.split(/\s+/),full=w.length/3.3,g=Math.min(w.length,Math.max(1,Math.round(w.length*((e-p)*.01)/full)));for(let i=0;i<g;i++)W.push({w:w[i],t:p*.01+i*.28,d:.25,c:.9})}LS.push(W.map(y=>y.w).join(' '));return W};
 const viet=async t=>{ if(CF.cham)await nap(CF.cham);
