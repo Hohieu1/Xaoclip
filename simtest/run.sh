@@ -16,12 +16,12 @@ APP=$(ls -d build/Build/Products/Debug-iphonesimulator/XaoClip.app); xcrun simct
 for s in microphone photos photos-add camera speech-recognition; do xcrun simctl privacy $ID grant $s vn.xaoclip.app || true; done
 dai(){ D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); mkdir -p "$D/Documents/XaoClip"; cp -c long.mov "$D/Documents/XaoClip/src%3Adai.bin" || cp long.mov "$D/Documents/XaoClip/src%3Adai.bin"; echo "{\"bin\":1,\"type\":\"video/quicktime\",\"name\":\"dai.mov\",\"size\":$(stat -f%z long.mov)}" > "$D/Documents/XaoClip/src%3Adai.json"; }
 nhieu(){ D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); mkdir -p "$D/Documents/XaoClip"; for k in $(seq 1 12); do cp -c d$k.mov "$D/Documents/XaoClip/src%3Ad$k.bin" || cp d$k.mov "$D/Documents/XaoClip/src%3Ad$k.bin"; echo "{\"bin\":1,\"type\":\"video/quicktime\",\"name\":\"d$k.mov\",\"size\":$(stat -f%z d$k.mov)}" > "$D/Documents/XaoClip/src%3Ad$k.json"; done; ls -la "$D/Documents/XaoClip" | tail -4; }
-case "$M" in keo*|vuot*|phat*|quet*|treo*|nha*|np*) for i in $(seq 1 300); do [ -f long.ok ] && break; sleep 3; done; tail -3 long.log; ls -la long.mov; dai;; esac
+case "$M" in ra*|keo*|vuot*|phat*|quet*|treo*|nha*|np*) for i in $(seq 1 300); do [ -f long.ok ] && break; sleep 3; done; tail -3 long.log; ls -la long.mov; dai;; esac
 case "$M" in treo*|nha*|np*) nhieu;; esac
 mkdir -p out
-case "$M" in np*|treo*) xcrun -sdk iphonesimulator swiftc -O -target $(uname -m)-apple-ios17.0-simulator simtest/dec.swift -o dec 2>/dev/null; echo "=== truoc khi mo app"; uptime; xcrun simctl spawn $ID $PWD/dec $PWD/d1.mov $PWD/d2.mov $PWD/d3.mov $PWD/d4.mov
- (for i in $(seq 1 60); do sleep 6; echo "TOP $(date +%T) $(ps -Ao %cpu,comm -r | sed 1d | head -9 | awk '{n=$2;for(i=3;i<=NF;i++)n=n" "$i;sub(".*/","",n);printf "%s %s | ",$1,substr(n,1,28)}')"; done > top.txt) & ;; esac
-case "$M" in nx*|npt|xn|shd|anh|gpt|ban5*|treo*|nha*|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
+case "$M" in np*|ra|treo*) xcrun -sdk iphonesimulator swiftc -O -target $(uname -m)-apple-ios17.0-simulator simtest/dec.swift -o dec 2>/dev/null; echo "=== truoc khi mo app"; uptime; xcrun simctl spawn $ID $PWD/dec $PWD/d1.mov $PWD/d2.mov $PWD/d3.mov $PWD/d4.mov
+ (for i in $(seq 1 120); do sleep 6; echo "TOP $(date +%T) $(ps -Ao %cpu,comm -r | sed 1d | head -9 | awk '{n=$2;for(i=3;i<=NF;i++)n=n" "$i;sub(".*/","",n);printf "%s %s | ",$1,substr(n,1,28)}') RSS $(ps -axo rss,comm | grep -E "WebKit.WebContent|WebKit.GPU|XaoClip$" | awk '{n=$2;sub(".*[./]","",n);printf "%s=%dMB ",n,$1/1024}')"; done > top.txt) & ;; esac
+case "$M" in nx*|npt|ra|xn|shd|anh|gpt|ban5*|treo*|nha*|"") python3 -m venv /tmp/v; /tmp/v/bin/pip -q install cryptography; nohup /tmp/v/bin/python simtest/mock.py > mock.log 2>&1 & sleep 40; curl -s 127.0.0.1:8099/v1/models | head -c 200;; esac
 case "$M" in
  vuot*|treo*|nha*) (export TEST_RUNNER_XC_GPT_BASE=http://127.0.0.1:8099; nohup xcodebuild test-without-building -project XaoClip.xcodeproj -scheme XaoClip -destination "platform=iOS Simulator,id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &)
   case "$M" in treo*|nha*) nohup bash simtest/canh.sh $ID > canh.log 2>&1 &;; esac;;
@@ -30,7 +30,7 @@ esac
 CR=""; PN=""
 for i in $(seq 1 ${3:-420}); do sleep 7; D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data 2>/dev/null); L=$(find "$D" -name "simlog0.json" 2>/dev/null | head -1)
  if [ -n "$L" ]; then
-  if [ ! -f bg ] && grep -q "^DOI NEN" "$L"; then touch bg; xcrun simctl launch $ID com.apple.Preferences; sleep 45; xcrun simctl launch $ID vn.xaoclip.app; fi
+  NB=$(grep -c "^DOI NEN" "$L"); if [ "$NB" -gt "$(cat bg 2>/dev/null || echo 0)" ]; then echo $NB > bg; xcrun simctl launch $ID com.apple.Preferences; sleep 40; xcrun simctl launch $ID vn.xaoclip.app; fi
   if [ ! -f quay ] && grep -q "^SAN" "$L"; then touch quay; nohup xcrun simctl io $ID recordVideo --codec=h264 --force rec.mov > rec.log 2>&1 & echo $! > rec.pid; fi
   C=$(grep -c "^CHUP" "$L"); if [ "$C" -gt 0 ] && [ ! -f shot$C.jpg ]; then xcrun simctl io $ID screenshot --type=jpeg shot$C.jpg; sips -Z 1300 shot$C.jpg >/dev/null; fi
  fi
