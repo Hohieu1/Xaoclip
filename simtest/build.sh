@@ -3,7 +3,7 @@ set -e; M=$1; unzip -oq XaoClip.zip; case "$M" in *cu) cp simtest/cu153.html Web
 python3 - "$M" <<'P'
 import sys
 M=sys.argv[1]; p='Web/index.html'; s=open(p,encoding='utf8').read(); i=s.rindex('</body>') if '</body>' in s else len(s)
-open(p,'w',encoding='utf8').write(s[:i]+'<script src="mode.js"></script><script src="clip.js"></script><script src="hdr.js"></script><script src="num.js"></script><script src="quet.js"></script><script src="treo.js"></script><script src="np.js"></script><script src="t2.js"></script><script src="xn.js"></script><script src="ra.js"></script><script src="khi.js"></script><script src="sim.js"></script>'+s[i:])
+open(p,'w',encoding='utf8').write(s[:i]+'<script src="mode.js"></script><script src="clip.js"></script><script src="hdr.js"></script><script src="num.js"></script><script src="quet.js"></script><script src="treo.js"></script><script src="np.js"></script><script src="t2.js"></script><script src="xn.js"></script><script src="ra.js"></script><script src="im.js"></script><script src="khi.js"></script><script src="sim.js"></script>'+s[i:])
 if any(m.startswith(('vuot','treo','nha')) for m in M.split('+')):
     p='project.yml'; s=open(p,encoding='utf8').read(); assert s.count('    scheme: {}\n')==1; s=s.replace('    scheme: {}\n','    scheme:\n      testTargets: [XaoClipUI]\n')
     s=s.rstrip('\n')+'''
