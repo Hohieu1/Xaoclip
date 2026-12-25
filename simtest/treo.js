@@ -14,10 +14,10 @@ window.TREO=async function({log,X,nap,wait,Q,tx,dung,S,set}){
  const ten=e=>e?String(e.id||e.dataset&&(e.dataset.k||e.dataset.on)||e.className&&e.className.baseVal||e.className||e.tagName).slice(0,24):'-';
  // cham that: dat toa do, doi ngon tay, do tu luc cham toi luc nut chay va toi luc man hinh ve xong
  const cham=async(nhan,kieu,q,o={})=>{const e=typeof q==='string'?Q(q):q;let x,y;if(Array.isArray(e)){[x,y]=e}else{if(!e){await log('CHAM',nhan,'KHONG THAY NUT');return null}e.scrollIntoView&&o.cuon&&e.scrollIntoView({block:'center',inline:'center'});await nap(o.cuon?300:0);const r=e.getBoundingClientRect();x=r.left+r.width/2;y=r.top+r.height/2}
-  tc=ck=null;G.gap=0;G.nf=0;G.n50=0;G.tg=0;G.L=[];const t0=performance.now();mk.textContent='TOADO '+(ph++)+' '+kieu+' '+Math.round(x)+' '+Math.round(y)+' '+(o.them||[]).map(v=>Math.round(v)).join(' ')+' 0 0 0 0 0 0 0 0 0';
+  tc=ck=null;G.gap=0;G.nf=0;G.n50=0;G.tg=0;G.L=[];const t0=performance.now();if(window.MODE==='npt'){if(kieu!=='BAM')return null;setTimeout(()=>{const z=document.elementFromPoint(x,y)||e,n=performance.now(),at=nBam||n;tc={at:n,ts:at,el:z};z.click();G.xongBam=performance.now()-n},0);var nBam=performance.now()}else mk.textContent='TOADO '+(ph++)+' '+kieu+' '+Math.round(x)+' '+Math.round(y)+' '+(o.them||[]).map(v=>Math.round(v)).join(' ')+' 0 0 0 0 0 0 0 0 0';
   const co=await wait(()=>tc,60000);if(!co){await log('CHAM',nhan,'KHONG CO CHAM');return null}
   const xong=o.xong?await(async()=>{const s=performance.now();while(performance.now()-s<(o.han||9000)){if(o.xong())return performance.now()-tc.ts;await nap(8)}return-1})():null;await nap(o.nghi==null?1500:o.nghi);
-  const R={toi_trang_ms:Math.round(tc.at-tc.ts),bam_an_ms:ck?Math.round(ck.at-tc.ts):-1,vao:ten(tc.el),...(xong==null?{}:{xong_ms:Math.round(xong)}),dung_lau_nhat_ms:Math.round(Math.max(G.gap,G.tg)),khung:G.nf,khung_cham:G.n50,cac_lan_dung:G.L.slice(0,12).map(z=>[z[0]-Math.round(tc.at),z[1]])};await log('CHAM',nhan,R);return R};
+  const R={...(window.MODE==='npt'?{chay_nut_ms:Math.round(G.xongBam)}:{}),toi_trang_ms:Math.round(tc.at-tc.ts),bam_an_ms:ck?Math.round(ck.at-tc.ts):-1,vao:ten(tc.el),...(xong==null?{}:{xong_ms:Math.round(xong)}),dung_lau_nhat_ms:Math.round(Math.max(G.gap,G.tg)),khung:G.nf,khung_cham:G.n50,cac_lan_dung:G.L.slice(0,12).map(z=>[z[0]-Math.round(tc.at),z[1]])};await log('CHAM',nhan,R);return R};
  window.CHAM=cham;
  const bai='Hồ cá nhà mình trước đây nước đục suốt\nCá lờ đờ mà mình không biết vì sao\nMình thử thả mấy viên vi sinh này vào\nMỗi lần chỉ cần một viên cho hồ nhỏ\nViên tan từ từ nên không làm cá sốc\nSau vài hôm nước nhìn trong hẳn\nĐáy hồ cũng đỡ cặn bám hơn trước\nMình thay nước ít hơn mà hồ vẫn sạch\nAnh em nuôi cá cảnh có thể thử xem sao\nNhớ xem kỹ hướng dẫn trên bao bì trước khi dùng';
  G.gap=0;t=performance.now();const ok=await dung(bai);await log('DUNG 5 BAN',ok,Math.round((performance.now()-t)/1000)+'s','luong chinh dung lau nhat',Math.round(G.gap)+'ms',G.L.filter(z=>z[1]>700).slice(0,30).map(z=>z[1]));if(!ok){await log('HONG khong dung duoc ban');return}
@@ -29,5 +29,5 @@ window.TREO=async function({log,X,nap,wait,Q,tx,dung,S,set}){
  if(S.playing)await cham('bam dung 2','BAM','#play',{xong:()=>!S.playing,nghi:800});
  await cham('dung ban nay','BAM','#onk',{cuon:1,xong:()=>Q('#panel').hidden||S.panel!=='one',nghi:2500});
  if(Q('#panel')&&!Q('#panel').hidden)Q('#pok').click();await nap(1200);
- if(window.TREO2)await window.TREO2({log,X,nap,wait,Q,tx,S,set,cham,G,chay});
+ if(window.TREO2&&window.MODE!=='npt')await window.TREO2({log,X,nap,wait,Q,tx,S,set,cham,G,chay});
  await log('CAT TEP CUOI',XV.HTTPN);await log('END');mk.textContent='TOADO HET 0 0 0 0 0 0 0 0 0';await nap(3000)};
