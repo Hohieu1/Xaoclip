@@ -42,7 +42,7 @@ done
 D=$(xcrun simctl get_app_container $ID vn.xaoclip.app data); find "$D" -name "sim*.json" -exec cp {} out/ \;
 echo ===LOG; for f in out/simlog*.json; do echo "-- $f"; cat "$f"; echo; done; echo ===MOCK; [ -f mock.log ] && grep -v "^GET" mock.log | tail -60
 echo ===UI; [ -f ui.log ] && grep -aE "UIPHA|error|Test Case|Testing|crash" ui.log | tail -50 | cut -c1-400
-[ -f canh.log ] && { echo ===TREO; tail -n 400 canh.log | cut -c1-260; }
+[ -f canh.log ] && { echo ===TREO; tail -n 400 canh.log | cut -c1-1700; }
 echo ===SHOT; for f in shot1.jpg shot2.jpg shot3.jpg shot4.jpg; do [ -f $f ] && base64 -i $f | fold -w 3000 | sed "s/^/MANHINH /"; [ -f $f ] && echo "MANHINH ---"; done
 if [ -f rec.mov ] && case "$M" in np*) true;; *) false;; esac; then K=$(grep -m1 "^KHUNG" out/simlog0.json | python3 -c "import re,sys;print(','.join(re.findall(r'[-\d.]+',sys.stdin.read())[:6]))"); swiftc -O simtest/dem.swift -o dem && ./dem rec.mov $K; elif [ -f rec.mov ]; then Y=$(grep -m1 "^SAN" out/simlog0.json | python3 -c "import re,sys;a=re.findall(r'\d+',sys.stdin.read());print(int(a[0])/int(a[1]))"); swiftc -O simtest/slit.swift -o slit && ./slit rec.mov $Y; for k in 0 1 2; do [ -f slit$k.jpg ] && base64 -i slit$k.jpg | fold -w 3000 | sed "s/^/SLIT$k /"; done; fi
 echo ===CRASH; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -iE "xaoclip|WebContent" || echo khong co
