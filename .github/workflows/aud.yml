@@ -1,0 +1,27 @@
+name: aud
+on: { push: { branches: [aud-test] } }
+jobs:
+  aud:
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { include: [ { os: macos-15, ios: 26 }, { os: macos-15, ios: 18 }, { os: macos-26, ios: 26 } ] } }
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcrun -sdk iphonesimulator swiftc -O -target $(uname -m)-apple-ios17.0-simulator aud.swift -o aud 2>&1 | grep error; swiftc -O aud.swift -o audmac 2>&1 | grep error; ls -la aud audmac
+          ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices'];L=[]
+          for k,v in d.items():
+              if 'iOS-' not in k: continue
+              ver=k.split('iOS-')[-1].split('-')
+              for x in v:
+                  if x['name'].startswith('iPhone 1') and 'Max' not in x['name'] and 'Plus' not in x['name'] and 'e' not in x['name'][-1:]: L.append(([int(z) for z in ver],x['name'],x['udid']))
+          L.sort();G=[x for x in L if str(x[0][0])=='${{ matrix.ios }}'] or L
+          print(G[-1][2]);print(G[-1],file=sys.stderr)")
+          echo "=== MAC"; ./audmac $PWD/t.mp4
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID | tail -1; uptime
+          echo "=== MAY GIA LAP vua mo"; xcrun simctl spawn $ID $PWD/aud $PWD/t.mp4
+          sleep 60; uptime; ps -Ao %cpu,comm -r | head -8; echo "=== MAY GIA LAP sau 1 phut"; xcrun simctl spawn $ID $PWD/aud $PWD/t.mp4
+          sleep 90; uptime; ps -Ao %cpu,comm -r | head -8; echo "=== MAY GIA LAP sau 3 phut"; xcrun simctl spawn $ID $PWD/aud $PWD/t.mp4
