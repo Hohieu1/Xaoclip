@@ -1,0 +1,6 @@
+lama16.onnx
+Mẫu AI "big-lama" của dự án LaMa (Resolution-robust Large Mask Inpainting with Fourier Convolutions, Suvorov và cộng sự).
+Nguồn: https://github.com/advimman/lama - giấy phép Apache License 2.0 (xem LICENSE-LaMa.txt).
+Thay đổi: đổi sang định dạng ONNX, viết lại phép biến đổi Fourier thành phép nhân ma trận, trọng số lưu ở 16 bit.
+Dùng cho chức năng Xoá vật thể trong ứng dụng Xáo Clip.
+sha256: 0cad147c05fb18ef08872417380cc9914a157f9d20479dfbe4b6d9c2be341a41
