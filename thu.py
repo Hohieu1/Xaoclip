@@ -39,7 +39,7 @@ for tag,k,vs in [('int8',dict(precision='int8'),['Trúc Ly','Ngọc Huyền','Ma
         for n in vs:
             for i,t in enumerate(T):
                 t0=time.time(); w=v.infer(t,voice=n); d=time.time()-t0; sr=v.sample_rate
-                print('RUN',tag,n,i,'giay',round(len(w)/sr,2),'mat',round(d,2),'RTF',round(d/(len(w)/sr),2),'rssMB',resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1048576,flush=True); sf.write(f'ra/{tag}_{n}_{i}.wav',w,sr)
+                print('RUN',tag,n,i,'giay',round(len(w)/sr,2),'mat',round(d,2),'RTF',round(d/(len(w)/sr),2),'rssMB',resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024,flush=True); sf.write(f'ra/{tag}_{n}_{i}.wav',w,sr)
         del v,e
     except Exception as x:
         import traceback; traceback.print_exc()

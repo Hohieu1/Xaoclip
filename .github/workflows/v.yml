@@ -3,7 +3,7 @@ on: { push: { branches: [vieneu-test] } }
 permissions: { contents: read }
 jobs:
   do:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -11,7 +11,7 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install -q vieneu==3.9.2 onnx
       - run: python thu.py 2>&1 | tee ra/log.txt
-      - run: bash rust.sh 2>&1 | tee ra/rust.txt
+      - run: "true"
         continue-on-error: true
       - uses: actions/upload-artifact@v4
         if: always()
