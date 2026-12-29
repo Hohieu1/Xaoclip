@@ -29,7 +29,6 @@ const int H = 768, NQ = 16, VA = 1024, VT = 419, LL = 12, SPK = 192, PAD = 1024;
 const int T_START = 3, T_END = 4, S_START = 5, S_END = 6, REF = 7, STYLE = 16, UNK = 43;
 const int SR = 48000;
 
-int cfg(const char *k, int d) { const char *v = getenv(k); return v ? atoi(v) : d; }
 const OrtApi *A() { static const OrtApi *a = OrtGetApiBase() ? OrtGetApiBase()->GetApi(17) : nullptr; if (!a) throw Loi("khong co ONNX Runtime"); return a; }
 void ck(OrtStatus *s) { if (s) { string m = A()->GetErrorMessage(s); A()->ReleaseStatus(s); throw Loi(m); } }
 
@@ -173,17 +172,17 @@ vector<float> tempo(const vector<float> &x, float k) {
 struct Hist { std::unordered_map<int, int> c; std::deque<int> q; void add(int x) { c[x]++; q.push_back(x); if (q.size() > 64) { int o = q.front(); q.pop_front(); if (--c[o] <= 0) c.erase(o); } } };
 
 struct Eng {
-    OrtEnv *env = nullptr; OrtSessionOptions *so = nullptr, *sc = nullptr; std::unique_ptr<Net> pre, dec, ac, cod; std::unique_ptr<Tok> tk; sea_g2p *g = nullptr; vector<float> te, ae, xw, xb, lw, lb; float eps = 1e-5f; std::mt19937 rng;
+    OrtEnv *env = nullptr; OrtSessionOptions *so = nullptr; std::unique_ptr<Net> pre, dec, ac, cod; std::unique_ptr<Tok> tk; sea_g2p *g = nullptr; vector<float> te, ae, xw, xb, lw, lb; float eps = 1e-5f; std::mt19937 rng;
     Eng(const string &d, int th) {
         try {
             ck(A()->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "vieneu", &env)); ck(A()->CreateSessionOptions(&so)); ck(A()->SetIntraOpNumThreads(so, th)); ck(A()->SetInterOpNumThreads(so, 1)); ck(A()->SetSessionGraphOptimizationLevel(so, ORT_ENABLE_ALL)); ck(A()->AddSessionConfigEntry(so, "session.intra_op.allow_spinning", "0"));
-            ck(A()->CloneSessionOptions(so, &sc)); if (cfg("AR", 0)) { ck(A()->DisableCpuMemArena(so)); ck(A()->DisableMemPattern(so)); } if (cfg("CA", 0)) { ck(A()->DisableCpuMemArena(sc)); ck(A()->DisableMemPattern(sc)); }
+            ck(A()->DisableCpuMemArena(so)); ck(A()->DisableMemPattern(so)); // dùng xong trả bộ nhớ ngay, tốc độ như nhau
             { Npz z(d + "/vieneu_v3_heads.npz"); te = z.get("text_emb", (size_t)VT * H); ae = z.get("audio_emb", (size_t)NQ * VA * H); xw = z.get("xvec_w", (size_t)H * SPK); xb = z.get("xvec_b", H); lw = z.get("xvec_ln_w", H); lb = z.get("xvec_ln_b", H); auto e = z.a.find("xvec_ln_eps"); if (e != z.a.end() && e->second.second >= 1) memcpy(&eps, e->second.first, 4); }
-            tk.reset(new Tok(d + "/tokenizer.json")); pre.reset(new Net(env, so, d + "/vieneu_prefill.onnx")); dec.reset(new Net(env, so, d + "/vieneu_decode_step.onnx")); ac.reset(new Net(env, so, d + "/vieneu_acoustic_cached.onnx")); cod.reset(new Net(env, sc, d + "/moss_audio_tokenizer_decode_step.onnx"));
+            tk.reset(new Tok(d + "/tokenizer.json")); pre.reset(new Net(env, so, d + "/vieneu_prefill.onnx")); dec.reset(new Net(env, so, d + "/vieneu_decode_step.onnx")); ac.reset(new Net(env, so, d + "/vieneu_acoustic_cached.onnx")); cod.reset(new Net(env, so, d + "/moss_audio_tokenizer_decode_step.onnx"));
             g = sea_g2p_open((d + "/sea_g2p.bin").c_str()); if (!g) { const char *m = sea_g2p_last_error(); throw Loi(m ? m : "khong mo duoc tu dien"); }
         } catch (...) { end(); throw; }
     }
-    void end() { pre.reset(); dec.reset(); ac.reset(); cod.reset(); if (g) sea_g2p_close(g); g = nullptr; if (so) A()->ReleaseSessionOptions(so); so = nullptr; if (sc) A()->ReleaseSessionOptions(sc); sc = nullptr; if (env) A()->ReleaseEnv(env); env = nullptr; }
+    void end() { pre.reset(); dec.reset(); ac.reset(); cod.reset(); if (g) sea_g2p_close(g); g = nullptr; if (so) A()->ReleaseSessionOptions(so); so = nullptr; if (env) A()->ReleaseEnv(env); env = nullptr; }
     ~Eng() { end(); }
     static string own(char *s) { if (!s) { const char *m = sea_g2p_last_error(); throw Loi(m ? m : "khong phien am duoc"); } string r = s; sea_g2p_string_free(s); return r; }
 
@@ -204,7 +203,7 @@ struct Eng {
     vector<int32_t> gen(const string &ph, const vector<float> &an, const int32_t *ref, int nr, float temp, int mx) {
         vector<int> id = tk->enc(ph); id.insert(id.begin(), { STYLE, T_START }); id.push_back(T_END); int T = (int)id.size() + nr; if (T + mx > 1024) mx = 1024 - T; if (mx < 1) throw Loi("doan chu qua dai");
         Val x = so32({ 1, T, H }); float *d = x.data<float>(); for (size_t i = 0; i < id.size(); i++) emb(d + i * H, id[i], nullptr, an); for (int i = 0; i < nr; i++) emb(d + (id.size() + i) * H, REF, ref + i * NQ, an);
-        vector<Val> kv = pre->run({ { "inputs_embeds", &x } }); vector<float> h(H); { auto s = kv[0].shape(); memcpy(h.data(), kv[0].data<float>() + (s[1] - 1) * H, H * 4); }
+        vector<Val> kv = pre->run({ { "inputs_embeds", &x } }); vector<float> h(H); { auto s = kv[0].shape(); memcpy(h.data(), kv[0].data<float>() + (s[1] - 1) * H, H * 4); } if (getenv("VD")) { std::ofstream z(getenv("VD"), std::ios::binary); z.write((char *)d, (size_t)T * H * 4); z.write((char *)h.data(), H * 4); }
         vector<Hist> hi(NQ); vector<int32_t> out; Val one = so32({ 1, 1, H }), pos = tao({ 1, 1 }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64), p2 = tao({ 1, 2 }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64), two = so32({ 1, 2, H }), nil = so32({ 1, 8, 0, 96 }); p2.data<int64_t>()[0] = 0; p2.data<int64_t>()[1] = 1;
         vector<string> nk, nv; for (int i = 0; i < LL; i++) { nk.push_back("past_k_" + std::to_string(i)); nv.push_back("past_v_" + std::to_string(i)); }
         for (int t = 0; t < mx; t++) {
@@ -217,10 +216,10 @@ struct Eng {
         }
         return out;
     }
-    // mã tiếng -> sóng âm, từng cụm 25 khung để không ngốn bộ nhớ
+    // mã tiếng -> sóng âm, từng cụm 8 khung để không ngốn bộ nhớ
     vector<float> wav(const vector<int32_t> &c) {
         std::map<string, Val> st; for (auto &n : cod->in) { if (n.rfind("audio_code", 0) == 0) continue; Val v = tao(cod->ish[n], cod->ity[n]); size_t k = 1; for (auto x : cod->ish[n]) k *= (size_t)x; if (n.find("positions") != string::npos) std::fill_n(v.data<int32_t>(), k, -1); else memset(v.data<char>(), 0, k * 4); st[n] = std::move(v); }
-        const int CW = cfg("CW", 25); vector<float> o; int T = (int)c.size() / NQ; for (int i = 0; i < T; i += CW) { int n = std::min(CW, T - i); Val a = tao({ 1, n, NQ }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32), l = tao({ 1 }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32); memcpy(a.data<int32_t>(), c.data() + i * NQ, (size_t)n * NQ * 4); *l.data<int32_t>() = n;
+        const int CW = 8; vector<float> o; int T = (int)c.size() / NQ; for (int i = 0; i < T; i += CW) { int n = std::min(CW, T - i); Val a = tao({ 1, n, NQ }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32), l = tao({ 1 }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32); memcpy(a.data<int32_t>(), c.data() + i * NQ, (size_t)n * NQ * 4); *l.data<int32_t>() = n;
             vector<std::pair<string, const Val *>> f = { { "audio_codes", &a }, { "audio_code_lengths", &l } }; for (auto &p : st) f.push_back({ p.first, &p.second }); vector<Val> r = cod->run(f); const float *w = nullptr; int64_t ch = 1, len = 0, use = 0;
             for (size_t k = 0; k < r.size(); k++) { const string &nm = cod->out[k]; if (nm == "audio") { auto s = r[k].shape(); ch = s[1]; len = s[2]; w = r[k].data<float>(); } else if (nm == "audio_lengths") use = *r[k].data<int32_t>(); }
             if (!w) throw Loi("bo tao tieng loi"); use = std::min(use, len); for (int64_t k = 0; k < use; k++) { float s = 0; for (int64_t q = 0; q < ch; q++) s += w[q * len + k]; o.push_back(s / ch); }

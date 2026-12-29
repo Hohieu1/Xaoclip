@@ -27,9 +27,15 @@ for n in ['Trúc Ly','Hải Đăng']:
     e._decode_codes=od; viec([f'c\t{ph(t)}\tc{i}' for i,t in enumerate(T)],f)
     for i,g in enumerate(G): c=np.array(open(f'c{i}').read().split(),int).reshape(-1,16); k=min(len(c),len(g)); d=(c[:k]!=g[:k]).any(1); print('MA',n,i,'dai',len(g),len(c),'lech tu khung',int(d.argmax()) if d.any() else None)
 
-import hashlib
-p,f=giong('Trúc Ly')
-for E in ['','CA=1','AR=1 CA=1','CA=1 CW=12','CA=1 CW=8','AR=1 CA=1 CW=8']:
-    print('== KIEU',E); viec([f'say\t{T[1]}\ts0',f'say\t{T[2]}\ts1',f'say\t{T[3]}\ts2','say\t'+' '.join(T)+'\ts3'],f,'env '+E+' ./chay' if E else './chay'); xs=[np.fromfile(f's{i}',np.float32) for i in range(4)]
-    if not E: X0=xs
-    print('KHAC',[ (len(a)==len(b)) and float(abs(a-b).max()) for a,b in zip(X0,xs)])
+
+p,f=giong('Trúc Ly'); os.environ['VD']='dump'; x=ph(T[1]); viec([f'c\t{x}\tcc'],f); a=np.fromfile('dump',np.float32).reshape(-1,768)
+rows=e._build_rows(x,p['codes'],16); em=e._embed_rows(rows,e._speaker_anchor(p['speaker_emb'])); print('NHUNG',em.shape,a.shape,abs(em[0]-a[:-1]).max(),abs(em).max())
+def pre(z): return e.sess_pre.run(None,{'inputs_embeds':z.astype(np.float32)})[0][0,-1]
+h=pre(em); h1=pre(a[None,:-1]); h2=pre(em+np.random.default_rng(0).normal(0,1e-6,em.shape)); h3=pre(em); print('AN  python-chay lai',abs(h-h3).max(),'python nhung cua C++',abs(h-h1).max(),'nhieu 1e-6',abs(h-h2).max(),'C++',abs(h-a[-1]).max(),'co lon',abs(h).max(),np.dot(h,a[-1])/np.linalg.norm(h)/np.linalg.norm(a[-1]))
+cc=np.array(open('cc').read().split(),int).reshape(-1,16)
+oe=e._embed_rows; G=[]; od=e._decode_codes
+e._decode_codes=lambda c:(G.append(np.asarray(c)),od(c))[1]
+for k in range(4):
+    r=np.random.default_rng(k); e._embed_rows=(lambda *q,r=r:(oe(*q)+(r.normal(0,1e-6,1) if k else 0)).astype(np.float32)); e.infer(phonemes=x,speaker_emb=p['speaker_emb'],ref_codes=p['codes'],temperature=0)
+def lech(a,b): n=min(len(a),len(b)); q=np.argwhere(a[:n]!=b[:n]); return tuple(map(int,q[0])) if len(q) else None
+print('LECH khung,lop: python voi python+nhieu 1e-6',[lech(G[0],g) for g in G[1:]],'python voi C++',lech(G[0],cc),'khung 0',G[0][0].tolist(),cc[0].tolist())
