@@ -8,17 +8,18 @@ for f in ['moss_audio_tokenizer_decode_step.onnx','moss_audio_tokenizer_decode_s
 os.link('sg/python/sea_g2p/sea_g2p.bin','m/sea_g2p.bin')
 
 
-from vieneu import Vieneu
-from vieneu_utils.phonemize_text import phonemize_text_with_emotions as ph
-v=Vieneu(precision='int8',threads=2); p=v.get_preset_voice('Trúc Ly'); c=np.asarray(p['codes']); c=np.tile(c,(4,1))[:100]
-open('g100.txt','w').write(' '.join(map(repr,map(float,p['speaker_emb'])))+f'\n{len(c)}\n'+' '.join(map(str,c.reshape(-1)))); open('g50.txt','w').write(' '.join(map(repr,map(float,p['speaker_emb'])))+f'\n50\n'+' '.join(map(str,c[:50].reshape(-1)))); del v
-T=['Trời ơi cái hồ nhà mình hôm qua đục ngầu luôn.','Hoá ra là tại mình lắp máy lọc quá yếu.','Con này nhỏ xíu mà hút khoẻ lắm nha.','Vừa lọc nước, vừa thổi oxy cho cá luôn.','Gắn giác hút lên thành kính là dính chắc.','Chạy cả đêm mà êm ru, không nghe gì hết.','Sáng ra nhìn nước trong veo, cá bơi khoẻ hẳn.','Ai nuôi cá mà lười thay nước thì xem thử nha.']
-open('cau.txt','w').write('\n'.join(T)+'\n'); open('cau2.txt','w').write('\n'.join(T[:2])+'\n')
-def chay(*a): r=subprocess.run(a,capture_output=True,text=True); print(r.stdout.strip(),r.stderr[-1500:],flush=True)
-os.system('nproc; lscpu | grep Model.name'); C=['taskset','-c','0,1']
-print('CU'); chay(*C,'./toccu','m','g100.txt','cau.txt','2','1')
-for g in ['g100.txt','g50.txt']:
-    for th,ss in [('2','1'),('1','1'),('1','2')]: chay(*C,'./toc','m',g,'cau.txt',th,ss)
-chay('./toc','m','g100.txt','cau.txt','1','3'); chay('./toc','m','g100.txt','cau.txt','2','2')
-x=ph(T[0]); open('viec.txt','w').write(f'c\t{x}\tc1\nc\t{x}\tc2\n'); chay('./chay','m','g50.txt','viec.txt'); print('hai lan giong nhau',open('c1').read()==open('c2').read())
-print('TSAN'); r=subprocess.run(['./toctsan','m','g50.txt','cau2.txt','1','2'],capture_output=True,text=True); print(r.stdout[-300:]); W=r.stderr.split('WARNING'); print(len(W)-1,[w[:700] for w in W[1:] if 'VieNeu.cpp' in w][:3])
+C2='''
+import onnxruntime as o,numpy as np,time,sys,os
+os.sched_setaffinity(0,{0,1}); k,F,cw,th=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),int(sys.argv[4]); so=o.SessionOptions(); so.intra_op_num_threads=th; so.enable_cpu_mem_arena=False; so.enable_mem_pattern=False
+s=o.InferenceSession('m/moss_audio_tokenizer_decode_%s.onnx'%k,so); c=np.random.default_rng(0).integers(0,1024,(1,F,16),dtype=np.int32); mem=lambda:[l.split()[1] for l in open('/proc/self/status') if l.startswith('VmHWM')][0]; m0=int(mem())
+def chay():
+    if k=='full': return s.run(['audio'],{'audio_codes':c,'audio_code_lengths':np.array([F],np.int32)})[0]
+    st={i.name:np.full(i.shape,-1 if 'positions' in i.name else 0,np.int32 if 'int32' in i.type else np.float32) for i in s.get_inputs() if not i.name.startswith('audio_code')}; R=[]; N=[x.name for x in s.get_outputs()]
+    for a in range(0,F,cw):
+        q=c[:,a:a+cw]; r=dict(zip(N,s.run(None,{'audio_codes':q,'audio_code_lengths':np.array([q.shape[1]],np.int32),**st}))); R.append(r['audio']); st={n:r[n.replace('_positions_','_positions_out_') if 0 else [z for z in N if z.replace('_out_','_')==n][0]] for n in st}
+    return np.concatenate(R,-1)
+chay(); t=time.time(); [chay() for _ in range(4)]; w=chay(); print(k,'khung',F,'cum',cw,'luong',th,'ms moi khung %.1f'%((time.time()-t)/5/F*1000),'MB them',(int(mem())-m0)//1024, 'tong',float(abs(w).sum()))
+'''
+open('cd.py','w').write(C2); os.link(os.path.realpath(dl(C,'moss_audio_tokenizer_decode_full.onnx',revision=cv)),'m/moss_audio_tokenizer_decode_full.onnx')
+for F in (13,26,60,120):
+    for k,cw,th in [('step',8,1),('step',16,1),('step',25,1),('full',0,1),('full',0,2)]: r=subprocess.run(['python','cd.py',k,str(F),str(cw),str(th)],capture_output=True,text=True); print(r.stdout.strip(),r.stderr[-500:],flush=True)
