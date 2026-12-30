@@ -15,5 +15,5 @@ jobs:
           git clone -q https://github.com/pnnbao97/sea-g2p sg; cd sg; git checkout -q 2bc1c28968e50f03dd9ce937c0069800306cddef
           cargo rustc -q --release --locked --no-default-features --features capi --lib --crate-type staticlib; cd ..
           O=onnxruntime-linux-aarch64-1.23.2; F="-O2 -std=c++17 -D_Nullable= -D_Nonnull= -I. -I$O/include"; E="sg/target/release/libsea_g2p_rs.a $O/lib/libonnxruntime.so -lpthread -ldl -lm -Wl,-rpath,$PWD/$O/lib"
-          g++ $F VieNeu.cpp toc.cpp $E -o toc; g++ -DCU $F VieNeu_cu.cpp toc.cpp $E -o toccu; g++ $F VieNeu.cpp chay.cpp $E -o chay; g++ -g -fsanitize=thread $F VieNeu.cpp toc.cpp $E -o toctsan
+          g++ -DCU $F VieNeu.cpp toc.cpp $E -o toc; g++ -DCU $F VieNeu_cu.cpp toc.cpp $E -o toccu; g++ $F VieNeu.cpp chay.cpp $E -o chay; g++ -g -fsanitize=thread -DCU $F VieNeu.cpp toc.cpp $E -o toctsan
       - run: python so.py
