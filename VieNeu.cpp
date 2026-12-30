@@ -9,6 +9,7 @@
 #endif
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -203,7 +204,7 @@ struct Eng {
     vector<int32_t> gen(const string &ph, const vector<float> &an, const int32_t *ref, int nr, float temp, int mx) {
         vector<int> id = tk->enc(ph); id.insert(id.begin(), { STYLE, T_START }); id.push_back(T_END); int T = (int)id.size() + nr; if (T + mx > 1024) mx = 1024 - T; if (mx < 1) throw Loi("doan chu qua dai");
         Val x = so32({ 1, T, H }); float *d = x.data<float>(); for (size_t i = 0; i < id.size(); i++) emb(d + i * H, id[i], nullptr, an); for (int i = 0; i < nr; i++) emb(d + (id.size() + i) * H, REF, ref + i * NQ, an);
-        vector<Val> kv = pre->run({ { "inputs_embeds", &x } }); vector<float> h(H); { auto s = kv[0].shape(); memcpy(h.data(), kv[0].data<float>() + (s[1] - 1) * H, H * 4); } if (getenv("VD")) { std::ofstream z(getenv("VD"), std::ios::binary); z.write((char *)d, (size_t)T * H * 4); z.write((char *)h.data(), H * 4); }
+        vector<Val> kv = pre->run({ { "inputs_embeds", &x } }); vector<float> h(H); { auto s = kv[0].shape(); memcpy(h.data(), kv[0].data<float>() + (s[1] - 1) * H, H * 4); }
         vector<Hist> hi(NQ); vector<int32_t> out; Val one = so32({ 1, 1, H }), pos = tao({ 1, 1 }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64), p2 = tao({ 1, 2 }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64), two = so32({ 1, 2, H }), nil = so32({ 1, 8, 0, 96 }); p2.data<int64_t>()[0] = 0; p2.data<int64_t>()[1] = 1;
         vector<string> nk, nv; for (int i = 0; i < LL; i++) { nk.push_back("past_k_" + std::to_string(i)); nv.push_back("past_v_" + std::to_string(i)); }
         for (int t = 0; t < mx; t++) {
@@ -242,6 +243,49 @@ struct Eng {
         if (o.empty()) throw Loi("khong co chu de doc"); for (auto &x : o) x = std::max(-1.f, std::min(1.f, x)); return tempo(o, speed);
     }
 };
+// ---- lấy giọng từ một đoạn thu: lọc ồn -> dấu giọng 192 số -> mã tiếng mẫu
+typedef std::complex<double> Cx;
+void fft(const Cx *x, Cx *y, int n, int st, const vector<Cx> &w, int N) { // n chỉ gồm thừa số 2, 3, 5, 7
+    if (n == 1) { y[0] = x[0]; return; } int p = n % 2 == 0 ? 2 : n % 3 == 0 ? 3 : n % 5 == 0 ? 5 : 7, m = n / p; for (int k = 0; k < p; k++) fft(x + k * st, y + k * m, m, st * p, w, N);
+    Cx t[7]; int u = N / n; for (int k = 0; k < m; k++) { for (int q = 0; q < p; q++) t[q] = y[k + q * m] * w[(size_t)(q * k * u) % N]; for (int r = 0; r < p; r++) { Cx s = 0; for (int q = 0; q < p; q++) s += t[q] * w[(size_t)(q * r) % p * (N / p)]; y[k + r * m] = s; } }
+}
+struct Fft { int n; vector<Cx> w; explicit Fft(int k) : n(k), w(k) { for (int i = 0; i < k; i++) w[i] = std::polar(1.0, -2 * M_PI * i / k); } vector<Cx> go(const vector<Cx> &x) const { vector<Cx> y(n); fft(x.data(), y.data(), n, 1, w, n); return y; } };
+double i0(double x) { double s = 1, t = 1; for (int k = 1; k < 40; k++) { t *= x * x / 4 / k / k; s += t; } return s; }
+vector<float> doisr(const vector<float> &x, int a, int b) { // đổi tần số lấy mẫu bằng sinc cửa sổ Kaiser
+    if (a == b) return x; const double r = (double)a / b, fc = 0.95 * std::min(1.0, (double)b / a), hw = 48 / std::min(1.0, (double)b / a), B = 10, z = i0(B); size_t n = (size_t)llround(x.size() / r); vector<float> y(n);
+    int gd = a, c = b; while (c) { int t = gd % c; gd = c; c = t; } const size_t P = (size_t)(b / gd), Q = (size_t)(a / gd); const int L = (int)hw * 2 + 2; vector<vector<float>> tb(P); // P pha lặp lại
+    for (size_t k = 0; k < P; k++) { double f = (double)(k * Q % P) / P; tb[k].resize(L); for (int i = 0; i < L; i++) { double d = i - L / 2 + 1 - f, u = d / hw; if (fabs(u) >= 1) continue; double v = M_PI * d * fc; tb[k][i] = (float)((fabs(v) < 1e-9 ? 1 : sin(v) / v) * fc * i0(B * sqrt(1 - u * u)) / z); } }
+    for (size_t k = 0; k < n; k++) { long o = (long)(k * Q / P) - L / 2 + 1; const auto &h = tb[k % P]; double s = 0; for (int i = 0; i < L; i++) { long j = o + i; if (j >= 0 && j < (long)x.size()) s += h[i] * x[j]; } y[k] = (float)s; } return y;
+}
+vector<float> locon(Net &d, const vector<float> &w0) { // 44,1 kHz
+    const int N = 1680, HP = 420, F = N / 2 + 1; static const Fft ft(N); vector<double> win(N); for (int i = 0; i < N; i++) win[i] = 0.5 - 0.5 * cos(2 * M_PI * i / N);
+    float am = 1e-7f; for (float v : w0) am = std::max(am, fabsf(v)); vector<double> x(w0.size() + 441, 0.0); double m2 = 0; for (size_t i = 0; i < w0.size(); i++) { x[i] = w0[i] / am; m2 = std::max(m2, fabs(x[i])); } for (auto &v : x) v /= m2 + 1e-7;
+    long n = (long)x.size(); vector<double> xp(n + N); for (long i = 0; i < n + N; i++) { long j = i - N / 2; if (j < 0) j = -j; if (j >= n) j = 2 * (n - 1) - j; xp[i] = x[j]; } int T = 1 + (int)(n / HP), M = T - 1; if (M < 1) throw Loi("doan thu qua ngan");
+    Val a = so32({ 1, F, M }), b = so32({ 1, F, M }), c = so32({ 1, F, M }); float *pa = a.data<float>(), *pb = b.data<float>(), *pc = c.data<float>(); vector<Cx> q(N);
+    for (int t = 0; t < M; t++) { for (int i = 0; i < N; i++) q[i] = xp[(size_t)t * HP + i] * win[i]; auto y = ft.go(q); for (int f = 0; f < F; f++) { double g = std::abs(y[f]); size_t k = (size_t)f * M + t; pa[k] = (float)g; pb[k] = g > 0 ? (float)(y[f].real() / g) : 1; pc[k] = g > 0 ? (float)(y[f].imag() / g) : 0; } }
+    auto r = d.run({ { "mag", &a }, { "cos", &b }, { "sin", &c } }); if (r.size() < 3 || r[0].shape() != vector<int64_t>({ 1, F, M })) throw Loi("bo loc on khac ban"); const float *ra = r[0].data<float>(), *rb = r[1].data<float>(), *rc = r[2].data<float>(); vector<double> o((size_t)N + (size_t)HP * (T - 1), 0.0), ws(o.size(), 0.0);
+    for (int t = 0; t < T; t++) { int u = std::min(t, M - 1); for (int f = 0; f < F; f++) { size_t k = (size_t)f * M + u; Cx v(ra[k] * rb[k], ra[k] * rc[k]); if (f == 0 || f == N / 2) v = v.real(); q[f] = std::conj(v); if (f > 0 && f < N / 2) q[N - f] = v; } auto y = ft.go(q); for (int i = 0; i < N; i++) { o[(size_t)t * HP + i] += y[i].real() / N * win[i]; ws[(size_t)t * HP + i] += win[i] * win[i]; } }
+    vector<float> z(w0.size()); for (size_t i = 0; i < z.size(); i++) { size_t k = i + N / 2; z[i] = k < o.size() - N / 2 ? (float)(o[k] / std::max(ws[k], 1e-11) * am) : 0; } return z;
+}
+vector<float> fbank(const vector<float> &w, int &T) { // 16 kHz, 80 dải, theo Kaldi
+    const int W = 400, S = 160, N = 512, M = 80; static const Fft ft(N); if ((int)w.size() < W) throw Loi("doan thu qua ngan"); T = 1 + ((int)w.size() - W) / S; auto mel = [](double f) { return 1127 * log(1 + f / 700); }; double lo = mel(20), dl = (mel(8000) - lo) / (M + 1);
+    vector<vector<double>> b(M, vector<double>(N / 2, 0.0)); for (int m = 0; m < M; m++) { double l = lo + m * dl, c = l + dl, r = c + dl; for (int i = 0; i < N / 2; i++) { double x = mel(16000.0 / N * i); if (x > l && x < r) b[m][i] = x <= c ? (x - l) / (c - l) : (r - x) / (r - c); } }
+    vector<float> o((size_t)T * M); vector<Cx> q(N); for (int t = 0; t < T; t++) { double x[W], s = 0; for (int i = 0; i < W; i++) s += x[i] = w[(size_t)t * S + i]; for (double &v : x) v -= s / W; for (int i = W - 1; i > 0; i--) x[i] -= 0.97 * x[i - 1]; x[0] -= 0.97 * x[0]; for (int i = 0; i < N; i++) q[i] = i < W ? x[i] * pow(0.5 - 0.5 * cos(2 * M_PI * i / (W - 1)), 0.85) : 0; auto y = ft.go(q); for (int m = 0; m < M; m++) { double e = 0; for (int i = 0; i < N / 2; i++) if (b[m][i] > 0) e += b[m][i] * std::norm(y[i]); o[(size_t)t * M + m] = (float)log(std::max(e, 1.1920928955078125e-07)); } }
+    for (int m = 0; m < M; m++) { double s = 0; for (int t = 0; t < T; t++) s += o[(size_t)t * M + m]; s /= T; for (int t = 0; t < T; t++) o[(size_t)t * M + m] -= (float)s; } return o;
+}
+// bỏ khoảng lặng hai đầu, lấy tối đa 8 giây, cắt ở chỗ ngắt hơi để không cụt chữ
+vector<float> catmau(const vector<float> &x, int sr) {
+    const int h = sr / 50; int n = (int)x.size() / h; vector<double> e(std::max(n, 1), 0.0); double pk = 0; for (int i = 0; i < n; i++) { double s = 0; for (int k = 0; k < h; k++) s += (double)x[(size_t)i * h + k] * x[(size_t)i * h + k]; e[i] = sqrt(s / h); pk = std::max(pk, e[i]); } if (pk < 1e-4) throw Loi("doan thu khong co tieng"); int a = 0, b = n; while (a < n && e[a] < pk * 0.0316) a++; while (b > a && e[b - 1] < pk * 0.0316) b--; a = std::max(0, a - 1); b = std::min(n, b + 1);
+    if (b - a > 400) { int best = a + 400; double v = 1e30; for (int i = a + 250; i + 8 <= a + 400; i++) { double s = 0; for (int k = 0; k < 8; k++) s += e[i + k]; if (s <= v) { v = s; best = i + 4; } } b = best; } return vector<float>(x.begin() + (size_t)a * h, x.begin() + (size_t)b * h);
+}
+int laygiong(const string &d, const vector<float> &w0, int sr, bool loc, float *spk, int32_t *co, int mx) {
+    struct Mt { OrtEnv *e = nullptr; OrtSessionOptions *o = nullptr; ~Mt() { if (o) A()->ReleaseSessionOptions(o); if (e) A()->ReleaseEnv(e); } } m; ck(A()->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "vieneu-mau", &m.e)); ck(A()->CreateSessionOptions(&m.o)); ck(A()->SetIntraOpNumThreads(m.o, 2)); ck(A()->SetInterOpNumThreads(m.o, 1)); ck(A()->DisableCpuMemArena(m.o)); ck(A()->DisableMemPattern(m.o));
+    vector<float> w = w0; if (loc) { w = doisr(w, sr, 44100); sr = 44100; Net n(m.e, m.o, d + "/denoiser.onnx"); w = locon(n, w); }
+    { int T = 0; auto f = fbank(doisr(w, sr, 16000), T); Net n(m.e, m.o, d + "/speaker_encoder.onnx"); Val x = so32({ 1, T, 80 }); memcpy(x.data<float>(), f.data(), f.size() * 4); auto r = n.run({ { n.in[0], &x } }); auto s = r[0].shape(); if (s.back() != SPK) throw Loi("bo nhan giong khac ban"); memcpy(spk, r[0].data<float>(), SPK * 4); for (int i = 0; i < SPK; i++) if (!std::isfinite(spk[i])) throw Loi("doan thu khong dung duoc"); }
+    w = doisr(w, sr, SR); int T = ((int)w.size() + 3839) / 3840; if (T > mx) throw Loi("doan thu qua dai"); w.resize((size_t)T * 3840, 0.f); Net n(m.e, m.o, d + "/moss_audio_tokenizer_encode.onnx"); Val x = so32({ 1, 2, (int64_t)w.size() }), l = tao({ 1 }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32); memcpy(x.data<float>(), w.data(), w.size() * 4); memcpy(x.data<float>() + w.size(), w.data(), w.size() * 4); *l.data<int32_t>() = (int32_t)w.size();
+    auto r = n.run({ { "waveform", &x }, { "input_lengths", &l } }); auto s = r[0].shape(); if (s.size() != 3 || s[1] < T || s[2] != NQ) throw Loi("bo ma tieng khac ban"); OrtTensorTypeAndShapeInfo *ti = nullptr; ck(A()->GetTensorTypeAndShape(r[0].v, &ti)); ONNXTensorElementDataType ty = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED; OrtStatus *e = A()->GetTensorElementType(ti, &ty); A()->ReleaseTensorTypeAndShapeInfo(ti); ck(e);
+    for (int i = 0; i < T * NQ; i++) { int64_t c = ty == ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64 ? r[0].data<int64_t>()[i] : r[0].data<int32_t>()[i]; if (c < 0 || c >= VA) throw Loi("bo ma tieng khac ban"); co[i] = (int32_t)c; } return T;
+}
 template <class F> int64_t safe(char *err, int n, F f) { try { return f(); } catch (const std::exception &e) { snprintf(err, (size_t)n, "%s", e.what()); } catch (...) { snprintf(err, (size_t)n, "loi la"); } return -1; }
 }
 
@@ -251,6 +295,7 @@ void vn_close(void *h) { delete (Eng *)h; }
 int64_t vn_say(void *h, const char *t, const float *spk, const int32_t *c, int nr, float speed, float temp, uint32_t seed, float **out, char *err, int n) {
     *out = nullptr; return safe(err, n, [&] { auto w = ((Eng *)h)->say(t, spk, c, nr, speed, temp, seed); *out = (float *)malloc(w.size() * 4 + 4); if (!*out) throw Loi("het bo nho"); memcpy(*out, w.data(), w.size() * 4); return (int64_t)w.size(); });
 }
+int vn_clone(const char *d, const float *w, int64_t n, int sr, int trim, int loc, float *spk, int32_t *co, int mx, char *err, int el) { return (int)safe(err, el, [&] { vector<float> x(w, w + n); if (trim) x = catmau(x, sr); return (int64_t)laygiong(d, x, sr, loc != 0, spk, co, mx); }); }
 int vn_ids(void *h, const char *p, int32_t *o, int mx) { auto v = ((Eng *)h)->tk->enc(p); int n = std::min(mx, (int)v.size()); for (int i = 0; i < n; i++) o[i] = v[i]; return n; }
 int vn_codes(void *h, const char *p, const float *spk, const int32_t *c, int nr, int32_t *o, int mx) { char e[400]; return (int)safe(e, 400, [&] { Eng *E = (Eng *)h; auto v = E->gen(p, E->anchor(spk), c, nr, 0, cap(p)); int n = std::min(mx, (int)v.size()); memcpy(o, v.data(), (size_t)n * 4); return (int64_t)n; }); }
 }

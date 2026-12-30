@@ -11,7 +11,10 @@
 // vào: thư mục mẫu, tệp giọng (spk + codes dạng chữ), tệp việc. Mỗi dòng việc: "ids|c|say<TAB>chữ<TAB>tệp ra<TAB>tốc độ"
 static int cur() { std::ifstream f("/proc/self/statm"); long a, b; f >> a >> b; return (int)(b * sysconf(_SC_PAGESIZE) / 1048576); }
 int main(int c, char **v) {
-    char e[400] = ""; auto t0 = std::chrono::steady_clock::now(); auto el = [&] { double d = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); t0 = std::chrono::steady_clock::now(); return d; };
+    char e[400] = "";
+    if (c == 7) { // mau: thu muc, tep f32, sr, trim, loc, tep ra
+        std::ifstream f(v[2], std::ios::binary); std::vector<char> b((std::istreambuf_iterator<char>(f)), {}); std::vector<float> s(192); std::vector<int32_t> k(200 * 16); auto t = std::chrono::steady_clock::now(); int n = vn_clone(v[1], (float *)b.data(), b.size() / 4, atoi(v[3]), atoi(v[4]), atoi(v[5]), s.data(), k.data(), 200, e, 400); struct rusage u; getrusage(RUSAGE_SELF, &u); printf("LAY GIONG %d khung %.2f giay RSS %ld %s\n", n, std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(), u.ru_maxrss / 1024, e); if (n < 0) return 1;
+        std::ofstream o(v[6]); o.precision(9); for (float x : s) o << x << " "; o << "\n" << n << "\n"; for (int i = 0; i < n * 16; i++) o << k[i] << " "; return 0; } auto t0 = std::chrono::steady_clock::now(); auto el = [&] { double d = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); t0 = std::chrono::steady_clock::now(); return d; };
     void *h = vn_open(v[1], 2, e, 400); if (!h) { printf("LOI mo: %s\n", e); return 1; } printf("MO %.2f hien %d MB\n", el(), cur());
     std::ifstream f(v[2]); std::vector<float> s(192); for (auto &x : s) f >> x; int n; f >> n; std::vector<int32_t> k(n * 16); for (auto &x : k) f >> x;
     std::ifstream g(v[3]); std::string l; while (std::getline(g, l)) { std::stringstream q(l); std::string op, t, o, sp; getline(q, op, '\t'); getline(q, t, '\t'); getline(q, o, '\t'); getline(q, sp, '\t'); std::vector<int32_t> r(8000); el();
