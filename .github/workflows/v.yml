@@ -2,8 +2,16 @@ name: vieneu-thu
 on: { push: { branches: [vieneu-test] } }
 permissions: { contents: read }
 jobs:
+  lin:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: bash lin.sh
   mac:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

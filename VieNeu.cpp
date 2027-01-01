@@ -2,13 +2,11 @@
 // Viết lại bằng C++ theo bản Python của tác giả: https://github.com/pnnbao97/VieNeu-TTS (Apache 2.0).
 #include "VieNeu.h"
 #include "sea_g2p.h"
+#include "VNLoi.h"
 #if __has_include(<onnxruntime/onnxruntime_c_api.h>)
 #include <onnxruntime/onnxruntime_c_api.h>
 #else
 #include <onnxruntime_c_api.h>
-#endif
-#if defined(__ARM_NEON)
-#include <arm_neon.h>
 #endif
 #include <algorithm>
 #include <mutex>
@@ -74,31 +72,23 @@ struct Net {
     }
 };
 
-// nhân cộng dồn hai dãy số, 4 làn 4 số một lượt cho nhanh
-inline float cham(const float *a, const float *b, int n) {
-#if defined(__ARM_NEON)
-    float32x4_t p = vdupq_n_f32(0), q = p, r = p, t = p; int i = 0; for (; i + 16 <= n; i += 16) { p = vfmaq_f32(p, vld1q_f32(a + i), vld1q_f32(b + i)); q = vfmaq_f32(q, vld1q_f32(a + i + 4), vld1q_f32(b + i + 4)); r = vfmaq_f32(r, vld1q_f32(a + i + 8), vld1q_f32(b + i + 8)); t = vfmaq_f32(t, vld1q_f32(a + i + 12), vld1q_f32(b + i + 12)); }
-    float s = vaddvq_f32(vaddq_f32(vaddq_f32(p, q), vaddq_f32(r, t))); for (; i < n; i++) s += a[i] * b[i]; return s;
-#else
-    float s = 0; for (int i = 0; i < n; i++) s += a[i] * b[i]; return s;
-#endif
-}
+inline float cham(const float *a, const float *b, int n) { return vnl::tich(a, b, n); }
 // ---- đọc tệp .npz không nén
 struct Npz {
-    string d; std::map<string, std::pair<const float *, size_t>> a;
-    explicit Npz(const string &p) {
-        std::ifstream f(p, std::ios::binary); if (!f) throw Loi("thieu tep giong"); d.assign(std::istreambuf_iterator<char>(f), {});
-        auto u16 = [&](size_t i) { return (size_t)(uint8_t)d[i] | (size_t)(uint8_t)d[i + 1] << 8; }; auto u32 = [&](size_t i) { return u16(i) | u16(i + 2) << 16; };
-        if (d.size() < 100) throw Loi("tep giong bi hong");
-        size_t e = d.rfind("PK\5\6"); if (e == string::npos || e + 22 > d.size()) throw Loi("tep giong bi hong"); size_t n = u16(e + 10), c = u32(e + 16);
+    vnl::Anh f; std::map<string, std::pair<const float *, size_t>> a;
+    explicit Npz(const string &p) : f(p) {
+        const uint8_t *d = f.p; const size_t N = f.n; auto u16 = [&](size_t i) { return (size_t)d[i] | (size_t)d[i + 1] << 8; }; auto u32 = [&](size_t i) { return u16(i) | u16(i + 2) << 16; }; auto str = [&](size_t i, size_t n) { return string((const char *)d + i, n); };
+        if (N < 100) throw Loi("tep giong bi hong");
+        size_t e = N - 22; while (e > 0 && N - e < 70000 && memcmp(d + e, "PK\5\6", 4)) e--; if (memcmp(d + e, "PK\5\6", 4)) throw Loi("tep giong bi hong"); size_t n = u16(e + 10), c = u32(e + 16);
         for (size_t i = 0; i < n; i++) { // thư mục cuối tệp zip
-            if (c + 46 > d.size() || d.compare(c, 4, "PK\1\2")) throw Loi("tep giong bi hong"); size_t me = u16(c + 10), sz = u32(c + 24), nl = u16(c + 28), xl = u16(c + 30), cl = u16(c + 32), lo = u32(c + 42); string nm = d.substr(c + 46, nl); c += 46 + nl + xl + cl;
-            if (me) throw Loi("tep giong bi nen"); if (lo + 30 > d.size()) throw Loi("tep giong bi hong"); size_t b = lo + 30 + u16(lo + 26) + u16(lo + 28); if (b + sz > d.size() || sz < 12) throw Loi("tep giong bi hong");
-            size_t hl = d[b + 6] == 1 ? u16(b + 8) : u32(b + 8), hs = d[b + 6] == 1 ? 10 : 12; if (hs + hl > sz) throw Loi("tep giong bi hong"); string h = d.substr(b + hs, hl);
-            if (h.find("<f4") == string::npos || h.find("'fortran_order': True") != string::npos) continue; size_t cnt = (sz - hs - hl) / 4; a[nm.substr(0, nm.rfind(".npy"))] = { (const float *)(d.data() + b + hs + hl), cnt };
+            if (c + 46 > N || memcmp(d + c, "PK\1\2", 4)) throw Loi("tep giong bi hong"); size_t me = u16(c + 10), sz = u32(c + 24), nl = u16(c + 28), xl = u16(c + 30), cl = u16(c + 32), lo = u32(c + 42); if (c + 46 + nl > N) throw Loi("tep giong bi hong"); string nm = str(c + 46, nl); c += 46 + nl + xl + cl;
+            if (me) throw Loi("tep giong bi nen"); if (lo + 30 > N) throw Loi("tep giong bi hong"); size_t b = lo + 30 + u16(lo + 26) + u16(lo + 28); if (b > N || sz > N - b || sz < 12) throw Loi("tep giong bi hong");
+            size_t hl = d[b + 6] == 1 ? u16(b + 8) : u32(b + 8), hs = d[b + 6] == 1 ? 10 : 12; if (hs + hl > sz) throw Loi("tep giong bi hong"); string h = str(b + hs, hl);
+            if (h.find("<f4") == string::npos || h.find("'fortran_order': True") != string::npos) continue; size_t cnt = (sz - hs - hl) / 4; a[nm.substr(0, nm.rfind(".npy"))] = { (const float *)(d + b + hs + hl), cnt };
         }
     }
-    vector<float> get(const char *k, size_t n) { auto i = a.find(k); if (i == a.end() || i->second.second != n) throw Loi(string("tep giong thieu ") + k); vector<float> v(n); memcpy(v.data(), i->second.first, n * 4); return v; }
+    const float *soi(const char *k, size_t n) { auto i = a.find(k); if (i == a.end() || i->second.second != n) throw Loi(string("tep giong thieu ") + k); return i->second.first; }
+    vector<float> get(const char *k, size_t n) { vector<float> v(n); memcpy(v.data(), soi(k, n), n * 4); return v; }
 };
 
 // ---- chữ UTF-8
@@ -183,29 +173,32 @@ vector<float> tempo(const vector<float> &x, float k) {
     y.resize(n); return y;
 }
 
-struct Hist { std::unordered_map<int, int> c; std::deque<int> q; void add(int x) { c[x]++; q.push_back(x); if (q.size() > 64) { int o = q.front(); q.pop_front(); if (--c[o] <= 0) c.erase(o); } } };
+using vnl::Hist;
 
 struct Eng {
-    OrtEnv *env = nullptr; OrtSessionOptions *so = nullptr; std::unique_ptr<Net> pre, dec, ac, cod, lien; std::unique_ptr<Tok> tk; sea_g2p *g = nullptr; vector<float> te, ae, xw, xb, lw, lb; float eps = 1e-5f; std::mutex mg;
+    OrtEnv *env = nullptr; OrtSessionOptions *so = nullptr; std::unique_ptr<Net> pre, dec, ac, cod, lien; std::unique_ptr<Tok> tk; sea_g2p *g = nullptr; std::unique_ptr<Npz> nz; const float *te = nullptr, *ae = nullptr; vector<float> xw, xb, lw, lb; float eps = 1e-5f; std::mutex mg;
+    std::unique_ptr<vnl::Bo> bo; std::unique_ptr<vnl::Ban> ban; string vibo; // lõi tính riêng; vibo: lý do không dùng được
     Eng(const string &d, int th) {
         try {
+            { nz.reset(new Npz(d + "/vieneu_v3_heads.npz")); Npz &z = *nz; te = z.soi("text_emb", (size_t)VT * H); ae = z.soi("audio_emb", (size_t)NQ * VA * H); xw = z.get("xvec_w", (size_t)H * SPK); xb = z.get("xvec_b", H); lw = z.get("xvec_ln_w", H); lb = z.get("xvec_ln_b", H); auto e = z.a.find("xvec_ln_eps"); if (e != z.a.end() && e->second.second >= 1) memcpy(&eps, e->second.first, 4); }
+            tk.reset(new Tok(d + "/tokenizer.json")); g = sea_g2p_open((d + "/sea_g2p.bin").c_str()); if (!g) { const char *m = sea_g2p_last_error(); throw Loi(m ? m : "khong mo duoc tu dien"); }
+            if (th > 0) try { bo.reset(new vnl::Bo(d, te, ae)); ban.reset(new vnl::Ban(*bo, 2, 4)); return; } catch (const std::exception &e) { vibo = e.what(); ban.reset(); bo.reset(); } // mẫu khác lạ thì chạy bằng ONNX Runtime như trước
+            if (th < 1) th = 1;
             ck(A()->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "vieneu", &env)); ck(A()->CreateSessionOptions(&so)); ck(A()->SetIntraOpNumThreads(so, th)); ck(A()->SetInterOpNumThreads(so, 1)); ck(A()->SetSessionGraphOptimizationLevel(so, ORT_ENABLE_ALL)); ck(A()->AddSessionConfigEntry(so, "session.intra_op.allow_spinning", "0"));
             ck(A()->DisableCpuMemArena(so)); ck(A()->DisableMemPattern(so)); // dùng xong trả bộ nhớ ngay, tốc độ như nhau
-            { Npz z(d + "/vieneu_v3_heads.npz"); te = z.get("text_emb", (size_t)VT * H); ae = z.get("audio_emb", (size_t)NQ * VA * H); xw = z.get("xvec_w", (size_t)H * SPK); xb = z.get("xvec_b", H); lw = z.get("xvec_ln_w", H); lb = z.get("xvec_ln_b", H); auto e = z.a.find("xvec_ln_eps"); if (e != z.a.end() && e->second.second >= 1) memcpy(&eps, e->second.first, 4); }
-            tk.reset(new Tok(d + "/tokenizer.json")); pre.reset(new Net(env, so, d + "/vieneu_prefill.onnx")); dec.reset(new Net(env, so, d + "/vieneu_decode_step.onnx")); ac.reset(new Net(env, so, d + "/vieneu_acoustic_cached.onnx")); cod.reset(new Net(env, so, d + "/moss_audio_tokenizer_decode_step.onnx"));
+            pre.reset(new Net(env, so, d + "/vieneu_prefill.onnx")); dec.reset(new Net(env, so, d + "/vieneu_decode_step.onnx")); ac.reset(new Net(env, so, d + "/vieneu_acoustic_cached.onnx")); cod.reset(new Net(env, so, d + "/moss_audio_tokenizer_decode_step.onnx"));
             { string f = d + "/moss_audio_tokenizer_decode_full.onnx"; if (std::ifstream(f).good()) try { lien.reset(new Net(env, so, f)); } catch (...) {} } // tệp phụ: câu ngắn tạo sóng một lượt, nhanh hơn
-            g = sea_g2p_open((d + "/sea_g2p.bin").c_str()); if (!g) { const char *m = sea_g2p_last_error(); throw Loi(m ? m : "khong mo duoc tu dien"); }
         } catch (...) { end(); throw; }
     }
-    void end() { pre.reset(); dec.reset(); ac.reset(); cod.reset(); lien.reset(); if (g) sea_g2p_close(g); g = nullptr; if (so) A()->ReleaseSessionOptions(so); so = nullptr; if (env) A()->ReleaseEnv(env); env = nullptr; }
+    void end() { ban.reset(); bo.reset(); pre.reset(); dec.reset(); ac.reset(); cod.reset(); lien.reset(); if (g) sea_g2p_close(g); g = nullptr; if (so) A()->ReleaseSessionOptions(so); so = nullptr; if (env) A()->ReleaseEnv(env); env = nullptr; }
     ~Eng() { end(); }
     static string own(char *s) { if (!s) { const char *m = sea_g2p_last_error(); throw Loi(m ? m : "khong phien am duoc"); } string r = s; sea_g2p_string_free(s); return r; }
 
     vector<float> anchor(const float *v) {
         vector<float> r(H); double m = 0; for (int i = 0; i < H; i++) { double s = xb[i]; for (int k = 0; k < SPK; k++) s += (double)xw[(size_t)i * SPK + k] * v[k]; r[i] = (float)s; m += s; } m /= H; double q = 0; for (float x : r) q += (x - m) * (x - m); q = sqrt(q / H + eps); for (int i = 0; i < H; i++) r[i] = (float)((r[i] - m) / q) * lw[i] + lb[i]; return r;
     }
-    const float *aem(int ch, int c) const { return ae.data() + ((size_t)ch * VA + c) * H; }
-    void emb(float *o, int t, const int32_t *cd, const vector<float> &an) { const float *a = te.data() + (size_t)t * H; for (int i = 0; i < H; i++) o[i] = a[i] + an[i]; if (cd) for (int q = 0; q < NQ; q++) if (cd[q] != PAD) { const float *b = aem(q, cd[q]); for (int i = 0; i < H; i++) o[i] += b[i]; } }
+    const float *aem(int ch, int c) const { return ae + ((size_t)ch * VA + c) * H; }
+    void emb(float *o, int t, const int32_t *cd, const vector<float> &an) { const float *a = te + (size_t)t * H; for (int i = 0; i < H; i++) o[i] = a[i] + an[i]; if (cd) for (int q = 0; q < NQ; q++) if (cd[q] != PAD) { const float *b = aem(q, cd[q]); for (int i = 0; i < H; i++) o[i] += b[i]; } }
 
     int pick(const float *h, int ch, float temp, Hist &hi, std::mt19937 &rng) {
         vector<float> l(VA); const float *e = aem(ch, 0); for (int c = 0; c < VA; c++, e += H) l[c] = cham(e, h, H); for (auto &p : hi.c) l[p.first] = l[p.first] < 0 ? l[p.first] * 1.2f : l[p.first] / 1.2f;
@@ -222,10 +215,10 @@ struct Eng {
         vector<Hist> hi(NQ); vector<int32_t> out; Val one = so32({ 1, 1, H }), pos = tao({ 1, 1 }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64), p2 = tao({ 1, 2 }, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64), two = so32({ 1, 2, H }), nil = so32({ 1, 8, 0, 96 }); p2.data<int64_t>()[0] = 0; p2.data<int64_t>()[1] = 1;
         vector<string> nk, nv; for (int i = 0; i < LL; i++) { nk.push_back("past_k_" + std::to_string(i)); nv.push_back("past_v_" + std::to_string(i)); }
         for (int t = 0; t < mx; t++) {
-            int32_t c[NQ]; memcpy(two.data<float>(), h.data(), H * 4); memcpy(two.data<float>() + H, te.data() + (size_t)S_START * H, H * 4);
+            int32_t c[NQ]; memcpy(two.data<float>(), h.data(), H * 4); memcpy(two.data<float>() + H, te + (size_t)S_START * H, H * 4);
             vector<Val> a = ac->run({ { "token_emb", &two }, { "position_ids", &p2 }, { "past_k_0", &nil }, { "past_v_0", &nil } }); vector<float> s0(a[0].data<float>(), a[0].data<float>() + H); c[0] = pick(a[0].data<float>() + H, 0, temp, hi[0], rng);
             for (int q = 1; q < NQ; q++) { memcpy(one.data<float>(), aem(q - 1, c[q - 1]), H * 4); pos.data<int64_t>()[0] = q + 1; a = ac->run({ { "token_emb", &one }, { "position_ids", &pos }, { "past_k_0", &a[1] }, { "past_v_0", &a[2] } }); c[q] = pick(a[0].data<float>(), q, temp, hi[q], rng); }
-            out.insert(out.end(), c, c + NQ); int be = 0; float bs = -1e30f; for (int k = 0; k < VT; k++) { float s = cham(te.data() + (size_t)k * H, s0.data(), H); if (s > bs) { bs = s; be = k; } } if (be == S_END || t + 1 == mx) break;
+            out.insert(out.end(), c, c + NQ); int be = 0; float bs = -1e30f; for (int k = 0; k < VT; k++) { float s = cham(te + (size_t)k * H, s0.data(), H); if (s > bs) { bs = s; be = k; } } if (be == S_END || t + 1 == mx) break;
             emb(one.data<float>(), S_START, c, an); pos.data<int64_t>()[0] = T + t; vector<std::pair<string, const Val *>> f = { { "inputs_embeds", &one }, { "position_ids", &pos } }; for (int i = 0; i < LL; i++) { f.push_back({ nk[i], &kv[1 + i] }); f.push_back({ nv[i], &kv[1 + LL + i] }); }
             vector<Val> r = dec->run(f); kv.swap(r); memcpy(h.data(), kv[0].data<float>(), H * 4);
         }
@@ -256,8 +249,19 @@ struct Eng {
         for (size_t i = 0; i < n; i++) { if (c[i] == '\n' || c[i] == '\r') put(i + 1, 0.7f); else if ((c[i] == '.' || c[i] == '!' || c[i] == '?' || c[i] == 0x2026) && (i + 1 == n || sp(c[i + 1]))) put(i + 1, 0.5f); else if (i + 1 - a > MX) { size_t e = 0, w = 0; for (size_t k = a + 1; k <= i; k++) if (sp(c[k])) { w = k; uint32_t p = c[k - 1]; if (k - a > 40 && (p == ',' || p == ';' || p == ':')) e = k; } put(e ? e : w > a ? w : i, 0.3f); } } put(n, 0.5f);
         for (auto &x : q) { string s = u8s(x.first, 0, x.first.size()); if (!o.empty() && o.back().second < 0.6f && cps(o.back().first).size() + x.first.size() + 1 <= MX) { o.back().first += " " + s; o.back().second = x.second; } else o.push_back({ s, x.second }); }
     }
+    struct Phan { string ph; int mx = 0, s = 0, b = 0, n = 0; float nghi = 0; bool xau = false; vector<float> w; vector<int32_t> ma; };
+    static bool kem(const vector<float> &x, int s, int mx, int n, int &b) { if (s < 1 || s > 3) { b = 0; return false; } b = bursts(x); return b > s || (s <= 2 && n >= mx - 1); } // câu cực ngắn hay bị nói thừa
+    void dua(const vector<Phan *> &L, const vector<float> &an, const int32_t *ref, int nr, float temp, uint32_t seed, bool song) { // đọc mọi phần cùng lúc
+        vector<std::unique_ptr<vnl::Cau>> C; vector<vnl::Cau *> Q; for (size_t i = 0; i < L.size(); i++) { vector<int> id = tk->enc(L[i]->ph); id.insert(id.begin(), { STYLE, T_START }); id.push_back(T_END); int T = (int)id.size() + nr, mx = L[i]->mx; if (T + mx > 1024) mx = 1024 - T; if (mx < 1) throw Loi("doan chu qua dai"); C.emplace_back(new vnl::Cau); vnl::Cau &c = *C.back(); c.T = T; c.mx = mx; c.an = an.data(); c.temp = temp; c.song = song; c.rng.seed(seed + (uint32_t)i * 7919u); c.x.resize((size_t)T * H); for (size_t k = 0; k < id.size(); k++) emb(c.x.data() + k * H, id[k], nullptr, an); for (int k = 0; k < nr; k++) emb(c.x.data() + (id.size() + k) * H, REF, ref + k * NQ, an); Q.push_back(&c); }
+        ban->doc(Q); for (auto *c : Q) if (!c->loi.empty()) throw Loi(c->loi); for (size_t i = 0; i < L.size(); i++) { L[i]->w.swap(C[i]->w); L[i]->ma.swap(C[i]->ma); L[i]->n = (int)L[i]->ma.size() / NQ; }
+    }
     vector<float> say(const string &tx, const float *spk, const int32_t *ref, int nr, float speed, float temp, uint32_t seed) {
-        std::mt19937 rng(seed); auto an = anchor(spk); vector<std::pair<string, float>> p; split(tx, p); vector<float> o, last; float gap = 0; for (auto &x : p) { auto w = part(x.first, an, ref, nr, temp, rng); if (w.empty()) continue; if (!o.empty()) { int l0, t0, l1, t1; edge(last, l0, t0); edge(w, l1, t1); int z = (int)(gap * SR) - t0 - l1; if (z > 0) o.insert(o.end(), (size_t)z, 0.f); } o.insert(o.end(), w.begin(), w.end()); last.swap(w); gap = x.second; }
+        std::mt19937 rng(seed); auto an = anchor(spk); vector<std::pair<string, float>> p; split(tx, p); vector<std::pair<vector<float>, float>> W;
+        if (bo) { vector<std::unique_ptr<Phan>> L; vector<Phan *> Q; for (auto &x : p) { std::unique_ptr<Phan> f(new Phan); { std::lock_guard<std::mutex> k(mg); f->ph = own(sea_g2p_phonemize(g, x.first.c_str(), 1)); } auto cp = cps(bare(f->ph)); bool al = false; for (auto c : cp) al = al || lt(c) || dg(c); if (!al) continue; f->mx = cap(f->ph); f->s = syl(cp); f->nghi = x.second; Q.push_back(f.get()); L.push_back(std::move(f)); } if (!Q.empty()) dua(Q, an, ref, nr, temp, seed, true);
+            for (auto *f : Q) f->xau = kem(f->w, f->s, f->mx, f->n, f->b); for (int k = 0; k < 2 && temp > 0; k++) { vector<std::unique_ptr<Phan>> M; vector<Phan *> R, O; for (auto *f : Q) if (f->xau) { M.emplace_back(new Phan); M.back()->ph = f->ph; M.back()->mx = f->mx; M.back()->s = f->s; R.push_back(M.back().get()); O.push_back(f); } if (R.empty()) break; dua(R, an, ref, nr, temp, seed + 104729u * (k + 1), true); for (size_t i = 0; i < R.size(); i++) { Phan &a = *O[i], &b = *R[i]; b.xau = kem(b.w, b.s, b.mx, b.n, b.b); if (b.xau != a.xau ? !b.xau : (b.b < a.b || (b.b == a.b && b.n < a.n))) { a.w.swap(b.w); a.b = b.b; a.n = b.n; a.xau = b.xau; } } }
+            for (auto *f : Q) W.push_back({ std::move(f->w), f->nghi }); }
+        else for (auto &x : p) { auto w = part(x.first, an, ref, nr, temp, rng); if (!w.empty()) W.push_back({ std::move(w), x.second }); }
+        vector<float> o; for (size_t i = 0; i < W.size(); i++) { auto &w = W[i].first; if (i) { int l0, t0, l1, t1; edge(W[i - 1].first, l0, t0); edge(w, l1, t1); int z = (int)(W[i - 1].second * SR) - t0 - l1; if (z > 0) o.insert(o.end(), (size_t)z, 0.f); } o.insert(o.end(), w.begin(), w.end()); }
         if (o.empty()) throw Loi("khong co chu de doc"); for (auto &x : o) x = std::max(-1.f, std::min(1.f, x)); return tempo(o, speed);
     }
 };
@@ -314,6 +318,8 @@ int64_t vn_say(void *h, const char *t, const float *spk, const int32_t *c, int n
     *out = nullptr; return safe(err, n, [&] { auto w = ((Eng *)h)->say(t, spk, c, nr, speed, temp, seed); *out = (float *)malloc(w.size() * 4 + 4); if (!*out) throw Loi("het bo nho"); memcpy(*out, w.data(), w.size() * 4); return (int64_t)w.size(); });
 }
 int vn_clone(const char *d, const float *w, int64_t n, int sr, int trim, int loc, float *spk, int32_t *co, int mx, char *err, int el) { return (int)safe(err, el, [&] { vector<float> x(w, w + n); if (trim) x = catmau(x, sr); return (int64_t)laygiong(d, x, sr, loc != 0, spk, co, mx); }); }
+int vn_stat(void *h, int64_t *o, int n) { Eng *E = (Eng *)h; int64_t v[8] = { E->bo ? 1 : 0, vnl::chip(), 0, 0, 0, 0, 0, 0 }; if (E->bo) { v[2] = E->bo->khung; for (int i = 0; i < vnl::DO_N; i++) v[3 + i] = E->bo->gio[i]; } for (int i = 0; i < n && i < 8; i++) o[i] = v[i]; return 0; }
+const char *vn_vibo(void *h) { return ((Eng *)h)->vibo.c_str(); }
 int vn_ids(void *h, const char *p, int32_t *o, int mx) { auto v = ((Eng *)h)->tk->enc(p); int n = std::min(mx, (int)v.size()); for (int i = 0; i < n; i++) o[i] = v[i]; return n; }
-int vn_codes(void *h, const char *p, const float *spk, const int32_t *c, int nr, int32_t *o, int mx) { char e[400]; return (int)safe(e, 400, [&] { Eng *E = (Eng *)h; std::mt19937 rng(1); auto v = E->gen(p, E->anchor(spk), c, nr, 0, cap(p), rng); int n = std::min(mx, (int)v.size()); memcpy(o, v.data(), (size_t)n * 4); return (int64_t)n; }); }
+int vn_codes(void *h, const char *p, const float *spk, const int32_t *c, int nr, int32_t *o, int mx) { char e[400]; return (int)safe(e, 400, [&] { Eng *E = (Eng *)h; std::mt19937 rng(1); vector<int32_t> v; if (E->bo) { Eng::Phan f; f.ph = p; f.mx = cap(p); E->dua({ &f }, E->anchor(spk), c, nr, 0, 1, false); v.swap(f.ma); } else v = E->gen(p, E->anchor(spk), c, nr, 0, cap(p), rng); int n = std::min(mx, (int)v.size()); memcpy(o, v.data(), (size_t)n * 4); return (int64_t)n; }); }
 }

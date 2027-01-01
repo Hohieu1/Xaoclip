@@ -15,13 +15,8 @@ Chạy cả đêm mà êm ru, không nghe gì hết.
 Sáng ra nhìn nước trong veo, cá bơi khoẻ hẳn.
 Ai nuôi cá mà lười thay nước thì xem thử nha.
 T
-clang++ -O2 -std=c++17 -I. -I$O/include VieNeu_tg.cpp toc.cpp sg/target/release/libsea_g2p_rs.a $O/lib/libonnxruntime.dylib -framework CoreFoundation -Wl,-rpath,$PWD/$O/lib -o tocmac
-for a in "1 1" "1 2"; do echo "== MAC luong, song song: $a"; ./tocmac m g100.txt cau.txt $a; done
-echo "== MAC nen (E core)"; taskpolicy -b ./tocmac m g100.txt cau.txt 1 2 || true
-echo "== MAC malloc nano tat"; MallocNanoZone=0 ./tocmac m g100.txt cau.txt 1 1
-# đúng thư viện của bản iPhone, chạy trong iPhone giả lập
-curl -fsSL -o o.zip https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.23.2/microsoft.ml.onnxruntime.1.23.2.nupkg; unzip -qo o.zip 'runtimes/ios/*' -d n; unzip -qo n/runtimes/ios/native/onnxruntime.xcframework.zip -d f; X=$(find f -name onnxruntime.xcframework -type d | head -1); ls $X; find $X -maxdepth 3 | head -40
-L=$(ls -d $X/ios-arm64*simulator/onnxruntime.framework 2>/dev/null | head -1); [ -n "$L" ] || L=$(ls -d $X/ios-arm64*simulator | head -1); echo "LIB $L"; file $L/onnxruntime || true
-xcrun -sdk iphonesimulator clang++ -target arm64-apple-ios16.0-simulator -Os -std=c++17 -I. -F$(dirname $L) -I$L/Headers VieNeu_tg.cpp toc.cpp sg/target/aarch64-apple-ios-sim/release/libsea_g2p_rs.a $L/onnxruntime -framework Foundation -framework CoreML -framework CoreFoundation -o tocsim
-U=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; L=[(k,x['udid'],x['name']) for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]; L.sort(); print(L[-1][1])"); xcrun simctl boot $U; xcrun simctl bootstatus $U -b | tail -2
-for a in "1 1" "1 2"; do echo "== IOS gia lap: $a"; xcrun simctl spawn $U $PWD/tocsim $PWD/m $PWD/g100.txt $PWD/cau.txt $a; done
+F="-O3 -std=c++17 -I. -I$O/include"; E="sg/target/release/libsea_g2p_rs.a $O/lib/libonnxruntime.dylib -framework CoreFoundation -framework Accelerate -Wl,-rpath,$PWD/$O/lib"
+clang++ $F VieNeu.cpp toc.cpp $E -o tocmac; clang++ $F -dynamiclib thu.cpp $E -o libthu.dylib
+python3 -m pip install -q --break-system-packages numpy || python3 -m pip install -q numpy; python3 so3.py libthu.dylib
+for a in "0 2" "2 1" "2 4" "2 8" "2 12"; do echo "== MAC loi, song song: $a"; ./tocmac m g100.txt cau.txt $a 3; done
+echo "== MAC nen"; taskpolicy -b ./tocmac m g100.txt cau.txt 2 12 3
