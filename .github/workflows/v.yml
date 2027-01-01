@@ -2,18 +2,9 @@ name: vieneu-thu
 on: { push: { branches: [vieneu-test] } }
 permissions: { contents: read }
 jobs:
-  do:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 50
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install -q vieneu==3.9.2 onnxruntime==1.23.2
-      - run: |
-          curl -fsSL https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-aarch64-1.23.2.tgz | tar xz
-          git clone -q https://github.com/pnnbao97/sea-g2p sg; cd sg; git checkout -q 2bc1c28968e50f03dd9ce937c0069800306cddef
-          cargo rustc -q --release --locked --no-default-features --features capi --lib --crate-type staticlib; cd ..
-          O=onnxruntime-linux-aarch64-1.23.2; F="-O2 -std=c++17 -D_Nullable= -D_Nonnull= -I. -I$O/include"; E="sg/target/release/libsea_g2p_rs.a $O/lib/libonnxruntime.so -lpthread -ldl -lm -Wl,-rpath,$PWD/$O/lib"
-          g++ -DCU $F VieNeu.cpp toc.cpp $E -o toc; g++ -DCU $F VieNeu_cu.cpp toc.cpp $E -o toccu; g++ $F VieNeu.cpp chay.cpp $E -o chay; g++ -g -fsanitize=thread -DCU $F VieNeu.cpp toc.cpp $E -o toctsan
-      - run: python so.py
+      - run: bash mac.sh
