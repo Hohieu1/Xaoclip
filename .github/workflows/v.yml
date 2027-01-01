@@ -1,10 +1,15 @@
-name: vieneu-thu
-on: { push: { branches: [vieneu-test] } }
+name: vieneu-do
+on: { push: { branches: [vieneu-do] } }
 permissions: { contents: read }
 jobs:
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 60
+  dump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: bash mac.sh
+      - run: bash tai.sh && pip install -q onnx numpy
+      - run: python dump.py m/vieneu_decode_step.onnx
+      - run: python dump.py m/vieneu_acoustic_cached.onnx
+      - run: python dump.py m/vieneu_prefill.onnx
+      - run: python dump.py m/moss_audio_tokenizer_decode_step.onnx
+      - run: python dump.py m/moss_audio_tokenizer_decode_full.onnx
