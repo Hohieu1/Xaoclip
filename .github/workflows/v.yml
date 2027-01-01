@@ -1,10 +1,16 @@
-name: vieneu-thu
-on: { push: { branches: [vieneu-test] } }
+name: vieneu-xem
+on: { push: { branches: [vieneu-xem] } }
 permissions: { contents: read }
 jobs:
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 60
+  dump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: bash mac.sh
+      - run: bash tai.sh && pip install -q onnx numpy
+      - run: curl -fsSL https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_int8/config.json; curl -fsSL https://huggingface.co/api/models/pnnbao-ump/VieNeu-TTS-v3-Turbo/tree/b5daee790bf7f94da74232259b4d8388dd2b80a7?recursive=true | python -c "import json,sys; [print(x['path'],x.get('size')) for x in json.load(sys.stdin)]"
+      - run: python dump2.py m/vieneu_decode_step.onnx 0 330
+      - run: python dump2.py m/vieneu_decode_step.onnx 2200 2800
+      - run: python dump2.py m/vieneu_prefill.onnx 0 260
+      - run: python dump2.py m/moss_audio_tokenizer_decode_step.onnx 0 520
+      - run: python dump2.py m/moss_audio_tokenizer_decode_step.onnx 520 2600
