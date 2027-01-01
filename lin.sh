@@ -21,5 +21,5 @@ Sáng ra nhìn nước trong veo, cá bơi khoẻ hẳn.
 Ai nuôi cá mà lười thay nước thì xem thử nha.
 T
 O=onnxruntime-linux-aarch64-1.23.2; F="-O3 -std=c++17 -D_Nullable= -D_Nonnull= -I. -I$O/include"; E="sg/target/release/libsea_g2p_rs.a $O/lib/libonnxruntime.so -lpthread -ldl -lm -Wl,-rpath,$PWD/$O/lib"
-g++ $F VieNeu.cpp toc.cpp $E -o toc; g++ $F -fPIC -shared thu.cpp $E -o libthu.so; pip install -q numpy onnxruntime==1.23.2; python so3.py libthu.so fp
+g++ $F vi.cpp $E -o vilin; ./vilin; g++ $F VieNeu.cpp toc.cpp $E -o toc; g++ $F -fPIC -shared thu.cpp $E -o libthu.so; pip install -q numpy onnxruntime==1.23.2; python so3.py libthu.so fp
 for a in "0 2" "2 1" "2 4" "2 8" "2 12"; do echo "== ARM loi, song song: $a"; taskset -c 0,1 ./toc m g100.txt cau.txt $a 3; done
