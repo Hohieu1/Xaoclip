@@ -27,9 +27,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #if defined(__APPLE__)
-#include <Accelerate/Accelerate.h>
 #include <pthread.h>
 #include <sys/sysctl.h>
+// phép nhân ma trận số thực của Accelerate (khai báo tay để khỏi kéo theo các tên trùng của hệ thống)
+extern "C" void cblas_sgemm(int order, int ta, int tb, int m, int n, int k, float al, const float *a, int la, const float *b, int lb, float be, float *c, int lc);
 #elif defined(__linux__) && defined(__aarch64__)
 #include <sys/auxv.h>
 #endif
@@ -179,10 +180,7 @@ inline bool thuchip() { // thử lệnh nhanh với cách tính thường: lệc
 // ---- nhân ma trận số thực: trên máy Apple dùng Accelerate
 inline void gemm(bool tb, int m, int n, int k, float al, const float *A, int la, const float *B, int lb, float *C, int lc) { // C [m][n] = al * A [m][k] * B
 #if defined(__APPLE__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    cblas_sgemm(CblasRowMajor, CblasNoTrans, tb ? CblasTrans : CblasNoTrans, m, n, k, al, A, la, B, lb, 0, C, lc);
-#pragma clang diagnostic pop
+    cblas_sgemm(101, 111, tb ? 112 : 111, m, n, k, al, A, la, B, lb, 0, C, lc);
 #else
     for (int i = 0; i < m; i++) { const float *a = A + (size_t)i * la; float *c = C + (size_t)i * lc; if (tb) { for (int j = 0; j < n; j++) c[j] = al * tich(a, B + (size_t)j * lb, k); continue; } memset(c, 0, (size_t)n * 4);
         for (int p = 0; p < k; p++) { const float *b = B + (size_t)p * lb; v4 z = deu(al * a[p]); int j = 0; for (; j + 4 <= n; j += 4) st(c + j, ld(c + j) + z * ld(b + j)); for (; j < n; j++) c[j] += al * a[p] * b[j]; } }
