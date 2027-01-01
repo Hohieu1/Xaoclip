@@ -22,6 +22,5 @@ Ai nuôi cá mà lười thay nước thì xem thử nha.
 T
 O=onnxruntime-linux-aarch64-1.23.2; F="-O3 -std=c++17 -D_Nullable= -D_Nonnull= -I. -I$O/include"; E="sg/target/release/libsea_g2p_rs.a $O/lib/libonnxruntime.so -lpthread -ldl -lm -Wl,-rpath,$PWD/$O/lib"
 g++ $F vi.cpp $E -o vilin; ./vilin; g++ $F VieNeu.cpp toc.cpp $E -o toc; g++ $F -fPIC -shared thu.cpp $E -o libthu.so; pip install -q numpy onnxruntime==1.23.2
-V=https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7; C=https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae; curl -fsSL -o m/denoiser.onnx $V/denoiser.onnx; curl -fsSL -o m/speaker_encoder.onnx $V/speaker_encoder.onnx; for f in moss_audio_tokenizer_encode.onnx moss_audio_tokenizer_encode.data; do curl -fsSL -o m/$f $C/$f; done
-pip install -q faster-whisper soxr
-python nhanna.py
+g++ $F -DVN_THU VieNeu.cpp toc.cpp $E -o tocthu
+echo "== duong cu khi loi moi hong"; VN_HONG=1 ./tocthu m g100.txt cau.txt 404 2 1; VN_HONG=1 ./tocthu m g100.txt cau.txt 404 20 1; echo "== loi moi, dung nhu app"; ./tocthu m g100.txt cau.txt 404 20 6; ./tocthu m g100.txt cau.txt 604 18 6; ./tocthu m g100.txt cau.txt 804 32 6

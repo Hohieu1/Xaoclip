@@ -175,14 +175,21 @@ vector<float> tempo(const vector<float> &x, float k) {
 
 using vnl::Hist;
 
+struct Cong { std::mutex m; std::condition_variable c; int n = 2; struct Vao { Cong &g; explicit Vao(Cong &x) : g(x) { std::unique_lock<std::mutex> k(g.m); g.c.wait(k, [&] { return g.n > 0; }); g.n--; } ~Vao() { { std::lock_guard<std::mutex> k(g.m); g.n++; } g.c.notify_one(); } }; }; // cách đọc cũ tốn bộ nhớ nên mỗi lúc chỉ cho hai câu
+
 struct Eng {
+    Cong cong;
     OrtEnv *env = nullptr; OrtSessionOptions *so = nullptr; std::unique_ptr<Net> pre, dec, ac, cod, lien; std::unique_ptr<Tok> tk; sea_g2p *g = nullptr; std::unique_ptr<Npz> nz; const float *te = nullptr, *ae = nullptr; vector<float> xw, xb, lw, lb; float eps = 1e-5f; std::mutex mg;
     std::unique_ptr<vnl::Bo> bo; std::unique_ptr<vnl::Ban> ban; string vibo; // lõi tính riêng; vibo: lý do không dùng được
     Eng(const string &d, int th) {
         try {
             { nz.reset(new Npz(d + "/vieneu_v3_heads.npz")); Npz &z = *nz; te = z.soi("text_emb", (size_t)VT * H); ae = z.soi("audio_emb", (size_t)NQ * VA * H); xw = z.get("xvec_w", (size_t)H * SPK); xb = z.get("xvec_b", H); lw = z.get("xvec_ln_w", H); lb = z.get("xvec_ln_b", H); auto e = z.a.find("xvec_ln_eps"); if (e != z.a.end() && e->second.second >= 1) memcpy(&eps, e->second.first, 4); }
             tk.reset(new Tok(d + "/tokenizer.json")); g = sea_g2p_open((d + "/sea_g2p.bin").c_str()); if (!g) { const char *m = sea_g2p_last_error(); throw Loi(m ? m : "khong mo duoc tu dien"); }
-            if (th > 0) try { bo.reset(new vnl::Bo(d, te, ae)); ban.reset(new vnl::Ban(*bo, th % 100, th >= 100 ? th / 100 : 6)); return; } catch (const std::exception &e) { vibo = e.what(); ban.reset(); bo.reset(); } // mẫu khác lạ thì chạy bằng ONNX Runtime như trước
+            if (th > 0) try {
+#ifdef VN_THU
+                if (getenv("VN_HONG")) throw Loi("thu duong cu");
+#endif
+                bo.reset(new vnl::Bo(d, te, ae)); ban.reset(new vnl::Ban(*bo, th % 100, th >= 100 ? th / 100 : 6)); return; } catch (const std::exception &e) { vibo = e.what(); ban.reset(); bo.reset(); th = 2; } // mẫu khác lạ thì chạy bằng ONNX Runtime như trước
             if (th < 1) th = 1;
             ck(A()->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "vieneu", &env)); ck(A()->CreateSessionOptions(&so)); ck(A()->SetIntraOpNumThreads(so, th)); ck(A()->SetInterOpNumThreads(so, 1)); ck(A()->SetSessionGraphOptimizationLevel(so, ORT_ENABLE_ALL)); ck(A()->AddSessionConfigEntry(so, "session.intra_op.allow_spinning", "0"));
             ck(A()->DisableCpuMemArena(so)); ck(A()->DisableMemPattern(so)); // dùng xong trả bộ nhớ ngay, tốc độ như nhau
@@ -260,7 +267,7 @@ struct Eng {
         if (bo) { vector<std::unique_ptr<Phan>> L; vector<Phan *> Q; for (auto &x : p) { std::unique_ptr<Phan> f(new Phan); { std::lock_guard<std::mutex> k(mg); f->ph = own(sea_g2p_phonemize(g, x.first.c_str(), 1)); } auto cp = cps(bare(f->ph)); bool al = false; for (auto c : cp) al = al || lt(c) || dg(c); if (!al) continue; f->mx = cap(f->ph); f->s = syl(cp); f->nghi = x.second; Q.push_back(f.get()); L.push_back(std::move(f)); } if (!Q.empty()) dua(Q, an, ref, nr, temp, seed, true);
             for (auto *f : Q) f->xau = kem(f->w, f->s, f->mx, f->n, f->b); for (int k = 0; k < 2 && temp > 0; k++) { vector<std::unique_ptr<Phan>> M; vector<Phan *> R, O; for (auto *f : Q) if (f->xau) { M.emplace_back(new Phan); M.back()->ph = f->ph; M.back()->mx = f->mx; M.back()->s = f->s; R.push_back(M.back().get()); O.push_back(f); } if (R.empty()) break; dua(R, an, ref, nr, temp, seed + 104729u * (k + 1), true); for (size_t i = 0; i < R.size(); i++) { Phan &a = *O[i], &b = *R[i]; b.xau = kem(b.w, b.s, b.mx, b.n, b.b); if (b.xau != a.xau ? !b.xau : (b.b < a.b || (b.b == a.b && b.n < a.n))) { a.w.swap(b.w); a.b = b.b; a.n = b.n; a.xau = b.xau; } } }
             for (auto *f : Q) W.push_back({ std::move(f->w), f->nghi }); }
-        else for (auto &x : p) { auto w = part(x.first, an, ref, nr, temp, rng); if (!w.empty()) W.push_back({ std::move(w), x.second }); }
+        else { Cong::Vao v(cong); for (auto &x : p) { auto w = part(x.first, an, ref, nr, temp, rng); if (!w.empty()) W.push_back({ std::move(w), x.second }); } }
         vector<float> o; for (size_t i = 0; i < W.size(); i++) { auto &w = W[i].first; if (i) { int l0, t0, l1, t1; edge(W[i - 1].first, l0, t0); edge(w, l1, t1); int z = (int)(W[i - 1].second * SR) - t0 - l1; if (z > 0) o.insert(o.end(), (size_t)z, 0.f); } o.insert(o.end(), w.begin(), w.end()); }
         if (o.empty()) throw Loi("khong co chu de doc"); for (auto &x : o) x = std::max(-1.f, std::min(1.f, x)); return tempo(o, speed);
     }
