@@ -182,7 +182,7 @@ struct Eng {
         try {
             { nz.reset(new Npz(d + "/vieneu_v3_heads.npz")); Npz &z = *nz; te = z.soi("text_emb", (size_t)VT * H); ae = z.soi("audio_emb", (size_t)NQ * VA * H); xw = z.get("xvec_w", (size_t)H * SPK); xb = z.get("xvec_b", H); lw = z.get("xvec_ln_w", H); lb = z.get("xvec_ln_b", H); auto e = z.a.find("xvec_ln_eps"); if (e != z.a.end() && e->second.second >= 1) memcpy(&eps, e->second.first, 4); }
             tk.reset(new Tok(d + "/tokenizer.json")); g = sea_g2p_open((d + "/sea_g2p.bin").c_str()); if (!g) { const char *m = sea_g2p_last_error(); throw Loi(m ? m : "khong mo duoc tu dien"); }
-            if (th > 0) try { bo.reset(new vnl::Bo(d, te, ae)); ban.reset(new vnl::Ban(*bo, 2, 4)); return; } catch (const std::exception &e) { vibo = e.what(); ban.reset(); bo.reset(); } // mẫu khác lạ thì chạy bằng ONNX Runtime như trước
+            if (th > 0) try { bo.reset(new vnl::Bo(d, te, ae)); ban.reset(new vnl::Ban(*bo, th % 100, th >= 100 ? th / 100 : 6)); return; } catch (const std::exception &e) { vibo = e.what(); ban.reset(); bo.reset(); } // mẫu khác lạ thì chạy bằng ONNX Runtime như trước
             if (th < 1) th = 1;
             ck(A()->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "vieneu", &env)); ck(A()->CreateSessionOptions(&so)); ck(A()->SetIntraOpNumThreads(so, th)); ck(A()->SetInterOpNumThreads(so, 1)); ck(A()->SetSessionGraphOptimizationLevel(so, ORT_ENABLE_ALL)); ck(A()->AddSessionConfigEntry(so, "session.intra_op.allow_spinning", "0"));
             ck(A()->DisableCpuMemArena(so)); ck(A()->DisableMemPattern(so)); // dùng xong trả bộ nhớ ngay, tốc độ như nhau

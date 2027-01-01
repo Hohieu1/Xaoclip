@@ -18,5 +18,5 @@ T
 F="-O3 -std=c++17 -I. -I$O/include"; E="sg/target/release/libsea_g2p_rs.a $O/lib/libonnxruntime.dylib -framework CoreFoundation -framework Accelerate -Wl,-rpath,$PWD/$O/lib"
 clang++ $F vi.cpp $E -o vimac; ./vimac; clang++ $F VieNeu.cpp toc.cpp $E -o tocmac; clang++ $F -dynamiclib thu.cpp $E -o libthu.dylib
 python3 -m pip install -q --break-system-packages numpy || python3 -m pip install -q numpy; python3 so3.py libthu.dylib
-for a in "0 2" "2 1" "2 4" "2 8" "2 12"; do echo "== MAC loi, song song: $a"; ./tocmac m g100.txt cau.txt $a 3; done
-echo "== MAC nen"; taskpolicy -b ./tocmac m g100.txt cau.txt 2 12 3
+for a in "0 2" "602 16" "603 18" "604 24" "403 16" "803 24"; do echo "== MAC loi, song song: $a"; ./tocmac m g100.txt cau.txt $a 6; done
+echo "== MAC nen"; taskpolicy -b ./tocmac m g100.txt cau.txt 604 24 6

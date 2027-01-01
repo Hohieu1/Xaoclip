@@ -63,12 +63,20 @@ inline v4 kep(v4 x, float a, float b) {
     for (int i = 0; i < 4; i++) x[i] = x[i] < a ? a : x[i] > b ? b : x[i]; return x;
 #endif
 }
+#if defined(__aarch64__)
+inline v4 nho(v4 a, v4 b) { return (v4)vminq_f32((float32x4_t)a, (float32x4_t)b); }
+inline v4 lon(v4 a, v4 b) { return (v4)vmaxq_f32((float32x4_t)a, (float32x4_t)b); }
+#else
+inline v4 nho(v4 a, v4 b) { for (int i = 0; i < 4; i++) a[i] = std::min(a[i], b[i]); return a; }
+inline v4 lon(v4 a, v4 b) { for (int i = 0; i < 4; i++) a[i] = std::max(a[i], b[i]); return a; }
+#endif
 inline v4 mu(v4 x) { // e mũ x
     x = kep(x, -87.f, 88.f); v4 t = x * 1.44269504088896341f + 12582912.f; i4 n = (i4)t - 0x4B400000; t = t - 12582912.f; v4 r = x - t * 0.693359375f; r = r + t * 2.12194440e-4f;
     v4 p = r * 1.9875691500e-4f + 1.3981999507e-3f; p = p * r + 8.3334519073e-3f; p = p * r + 4.1665795894e-2f; p = p * r + 1.6666665459e-1f; p = p * r + 5.0000001201e-1f; v4 r2 = r * r; v4 y = p * r2 + r; y = y + 1.f; i4 e = (n + 127) << 23; v4 z; memcpy(&z, &e, 16); return y * z;
 }
 inline float tich(const float *a, const float *b, int n) { // nhân cộng dồn hai dãy
-    v4 p = deu(0), q = p, r = p, t = p; int i = 0; for (; i + 16 <= n; i += 16) { p = p + ld(a + i) * ld(b + i); q = q + ld(a + i + 4) * ld(b + i + 4); r = r + ld(a + i + 8) * ld(b + i + 8); t = t + ld(a + i + 12) * ld(b + i + 12); } float s = cong((p + q) + (r + t)); for (; i < n; i++) s += a[i] * b[i]; return s;
+    v4 p = deu(0), q = p, r = p, t = p; int i = 0; if (n >= 128) { v4 e = p, f = p, g = p, h = p; for (; i + 32 <= n; i += 32) { p = p + ld(a + i) * ld(b + i); q = q + ld(a + i + 4) * ld(b + i + 4); r = r + ld(a + i + 8) * ld(b + i + 8); t = t + ld(a + i + 12) * ld(b + i + 12); e = e + ld(a + i + 16) * ld(b + i + 16); f = f + ld(a + i + 20) * ld(b + i + 20); g = g + ld(a + i + 24) * ld(b + i + 24); h = h + ld(a + i + 28) * ld(b + i + 28); } p = p + e; q = q + f; r = r + g; t = t + h; }
+    for (; i + 16 <= n; i += 16) { p = p + ld(a + i) * ld(b + i); q = q + ld(a + i + 4) * ld(b + i + 4); r = r + ld(a + i + 8) * ld(b + i + 8); t = t + ld(a + i + 12) * ld(b + i + 12); } float s = cong((p + q) + (r + t)); for (; i < n; i++) s += a[i] * b[i]; return s;
 }
 inline void chuan(const float *x, const float *w, float *y, int n) { float k = 1.f / sqrtf(tich(x, x, n) / n + 1e-6f); for (int i = 0; i < n; i += 4) st(y + i, ld(x + i) * k * ld(w + i)); } // RMSNorm, n chia hết cho 4
 inline void mem(float *p, int n) { // softmax tại chỗ
@@ -223,6 +231,7 @@ struct Cau { // một câu đang đọc
     vector<float> kv, ak, av, h; vector<int32_t> ma; Hist hi[NQ]; int eos = 0; // đang chạy
     vector<float> w; string loi; bool xong = false, song = true; // ra: mã tiếng, sóng âm
     float *K(int l, int g) { return kv.data() + ((size_t)l * 8 + g) * cap * HD; } float *V(int l, int g) { return K(l, 4 + g); }
+    void noi(int c2) { vector<float> m((size_t)LL * 8 * c2 * HD); for (int k = 0; k < LL * 8; k++) memcpy(m.data() + (size_t)k * c2 * HD, kv.data() + (size_t)k * cap * HD, (size_t)std::min(cap, c2) * HD * 4); kv.swap(m); cap = c2; }
 };
 struct Nhap { Vao v; vector<float> a, b, c, d, g, u, x; }; // giấy nháp, mỗi luồng một bộ
 inline float *lay(vector<float> &v, size_t n) { if (v.size() < n) v.resize(n); return v.data(); }
@@ -262,11 +271,12 @@ struct Bo {
     }
     static void silu(float *g, const float *u, size_t n) { for (size_t i = 0; i < n; i += 4) { v4 x = ld(g + i); st(g + i, x / (mu(deu(0) - x) + 1.f) * ld(u + i)); } }
     // một lượt qua 12 lớp: n hàng, hàng i thuộc câu c[i] ở vị trí p[i]. Kết quả nằm lại trong X
-    void than(const vector<Cau *> &c, const vector<int> &p, float *X, Nhap &S) {
-        const int n = (int)c.size(); const size_t N = (size_t)n; float *a = lay(S.a, N * H), *b = lay(S.b, N * H), *k = lay(S.c, N * 256), *v = lay(S.d, N * 256), *g = lay(S.g, N * FF), *u = lay(S.u, N * FF), pr[1100];
+    void than(const vector<Cau *> &c, const vector<int> &p, float *X, Nhap &S, bool chicuoi = false) {
+        int n = (int)c.size(); size_t N = (size_t)n, dau = 0; float *a = lay(S.a, N * H), *b = lay(S.b, N * H), *k = lay(S.c, N * 256), *v = lay(S.d, N * 256), *g = lay(S.g, N * FF), *u = lay(S.u, N * FF), pr[1100];
         for (int l = 0; l < LL; l++) { Lop &z = L[l]; for (size_t i = 0; i < N; i++) chuan(X + i * H, z.n1, a + i * H, H); S.v.nap(a, n, H); nhan(z.q, S.v, b); nhan(z.k, S.v, k); nhan(z.v, S.v, v);
             for (size_t i = 0; i < N; i++) for (int q = 0; q < 4; q++) { float *K = c[i]->K(l, q) + (size_t)p[i] * HD; chuan(k + i * 256 + q * HD, z.kn, K, HD); quay(K, p[i]); memcpy(c[i]->V(l, q) + (size_t)p[i] * HD, v + i * 256 + q * HD, HD * 4); }
-            for (size_t i = 0; i < N; i++) for (int q = 0; q < 12; q++) { float w[HD]; chuan(b + i * H + q * HD, z.qn, w, HD); quay(w, p[i]); chuy<HD>(w, c[i]->K(l, q / 3), c[i]->V(l, q / 3), p[i] + 1, 0.125f, pr, a + i * H + q * HD); }
+            if (chicuoi && l == LL - 1) { dau = N - 1; memmove(X, X + dau * H, H * 4); memmove(b, b + dau * H, H * 4); n = 1; N = 1; }
+            for (size_t i = 0; i < N; i++) for (int q = 0; q < 12; q++) { float w[HD]; const size_t j = dau + i; chuan(b + i * H + q * HD, z.qn, w, HD); quay(w, p[j]); chuy<HD>(w, c[j]->K(l, q / 3), c[j]->V(l, q / 3), p[j] + 1, 0.125f, pr, a + i * H + q * HD); }
             S.v.nap(a, n, H); nhan(z.o, S.v, b); for (size_t i = 0; i < N * H; i += 4) st(X + i, ld(X + i) + ld(b + i)); for (size_t i = 0; i < N; i++) chuan(X + i * H, z.n2, a + i * H, H); S.v.nap(a, n, H); nhan(z.ga, S.v, g); nhan(z.up, S.v, u); silu(g, u, N * FF); S.v.nap(g, n, FF); nhan(z.dn, S.v, b); for (size_t i = 0; i < N * H; i += 4) st(X + i, ld(X + i) + ld(b + i)); }
     }
     // lớp âm: mỗi câu thêm m hàng ở vị trí o..o+m-1. X ra đã chuẩn hoá
@@ -278,10 +288,12 @@ struct Bo {
     }
     // l: điểm gần đúng của 1024 mã. Tính lại đúng cho những mã đứng đầu rồi bốc thăm như bản gốc
     int chon(const float *h, int q, float *l, Cau &c) {
-        auto phat = [&](int i, float x) { return c.hi[q].c.count(i) ? x < 0 ? x * 1.2f : x / 1.2f : x; }; for (auto &p : c.hi[q].c) l[p.first] = l[p.first] < 0 ? l[p.first] * 1.2f : l[p.first] / 1.2f; const int M = 56; int id[VA]; for (int i = 0; i < VA; i++) id[i] = i; std::nth_element(id, id + M, id + VA, [&](int a, int b) { return l[a] > l[b]; }); const float *E = ae + (size_t)q * VA * H; float y[VA]; for (int i = 0; i < M; i++) y[id[i]] = phat(id[i], tich(E + (size_t)id[i] * H, h, H)); std::partial_sort(id, id + 25, id + M, [&](int a, int b) { return y[a] > y[b] || (y[a] == y[b] && a < b); });
+        auto &ph = c.hi[q].c; auto phat = [](float x) { return x < 0 ? x * 1.2f : x / 1.2f; }; for (auto &p : ph) l[p.first] = phat(l[p.first]); enum { M = 56, MM = 160 }; // giữ từ 56 mã đứng đầu theo điểm gần đúng
+        v4 mi = ld(l), ma = mi; for (int i = 4; i < VA; i += 4) { v4 x = ld(l + i); mi = nho(mi, x); ma = lon(ma, x); } float lo = std::min(std::min(mi[0], mi[1]), std::min(mi[2], mi[3])), hi = std::max(std::max(ma[0], ma[1]), std::max(ma[2], ma[3])), k = hi > lo ? 255.99f / (hi - lo) : 0; int id[VA], n = 0; uint8_t o[VA]; uint16_t d[256] = { 0 }; for (int i = 0; i < VA; i++) d[o[i] = (uint8_t)std::min(255.f, std::max(0.f, (l[i] - lo) * k))]++; int t = 255, tong = d[255]; while (t > 0 && tong < M) tong += d[--t]; for (int i = 0; i < VA; i++) { id[n] = i; n += o[i] >= t; }
+        if (n > MM) { std::nth_element(id, id + M, id + n, [&](int a, int b) { return l[a] > l[b]; }); n = M; } const float *E = ae + (size_t)q * VA * H; float y[VA]; for (int i = 0; i < n; i++) { float x = tich(E + (size_t)id[i] * H, h, H); y[id[i]] = ph.count(id[i]) ? phat(x) : x; } std::partial_sort(id, id + 25, id + n, [&](int a, int b) { return y[a] > y[b] || (y[a] == y[b] && a < b); });
         int r = id[0]; if (c.temp > 0) { double p[25], s = 0, cum = 0, z = 0; for (int i = 0; i < 25; i++) s += p[i] = exp((y[id[i]] - y[id[0]]) / c.temp); for (int i = 0; i < 25; i++) { p[i] /= s; if (cum >= 0.95) { cum += p[i]; p[i] = 0; } else cum += p[i]; z += p[i]; } double u = std::uniform_real_distribution<double>(0, z)(c.rng); int k = 0; for (; k < 24 && u >= p[k]; k++) u -= p[k]; while (k > 0 && p[k] <= 0) k--; r = id[k]; } c.hi[q].add(r); return r;
     }
-    void batdau(Cau &c, Nhap &S) { Do z{ gio[DO_MO] }; c.cap = c.T + c.mx + 1; if (c.cap > 1099) throw Hong("doan chu qua dai"); c.kv.assign((size_t)LL * 8 * c.cap * HD, 0.f); c.ak.assign(8 * AS * AH, 0.f); c.av.assign(8 * AS * AH, 0.f); c.h.resize(H); vector<Cau *> A(c.T, &c); vector<int> p(c.T); for (int i = 0; i < c.T; i++) p[i] = i; than(A, p, c.x.data(), S); chuan(c.x.data() + (size_t)(c.T - 1) * H, nf, c.h.data(), H); vector<float>().swap(c.x); }
+    void batdau(Cau &c, Nhap &S) { Do z{ gio[DO_MO] }; if (c.T + c.mx > 1098) throw Hong("doan chu qua dai"); c.cap = c.T + std::min(c.mx, 64) + 1; c.kv.resize((size_t)LL * 8 * c.cap * HD); c.ak.assign(8 * AS * AH, 0.f); c.av.assign(8 * AS * AH, 0.f); c.h.resize(H); vector<Cau *> A(c.T, &c); vector<int> p(c.T); for (int i = 0; i < c.T; i++) p[i] = i; than(A, p, c.x.data(), S, true); chuan(c.x.data(), nf, c.h.data(), H); vector<float>().swap(c.x); }
     // một khung (80 phần nghìn giây) cho mọi câu đang đọc
     void khungam(const vector<Cau *> &A, Nhap &S) {
         Do z{ gio[DO_AM] }; const size_t n = A.size(); float *X = lay(S.x, n * 2 * H), *l = nullptr; vector<float> s0(n * H); vector<int32_t> m(n * NQ); for (size_t i = 0; i < n; i++) { memcpy(X + 2 * i * H, A[i]->h.data(), H * 4); memcpy(X + (2 * i + 1) * H, te + (size_t)5 * H, H * 4); } lopam(A, 0, 2, X, S); for (size_t i = 0; i < n; i++) { memcpy(s0.data() + i * H, X + 2 * i * H, H * 4); memmove(X + i * H, X + (2 * i + 1) * H, H * 4); }
@@ -289,7 +301,7 @@ struct Bo {
         for (size_t i = 0; i < n; i++) { Cau &c = *A[i]; c.ma.insert(c.ma.end(), m.begin() + i * NQ, m.begin() + (i + 1) * NQ); int be = 0; float bs = -1e30f; for (int k = 0; k < VT; k++) { float s = tich(te + (size_t)k * H, s0.data() + i * H, H); if (s > bs) { bs = s; be = k; } } c.eos = be == 6 || ++c.t >= c.mx; } khung += (long long)n;
     }
     void buoc(const vector<Cau *> &A, Nhap &S) { // đưa khung vừa có vào thân để ra khung kế
-        Do z{ gio[DO_THAN] }; const size_t n = A.size(); float *X = lay(S.x, n * H); vector<int> p(n); for (size_t i = 0; i < n; i++) { Cau &c = *A[i]; float *x = X + i * H; const float *t = te + (size_t)5 * H; for (int k = 0; k < H; k += 4) st(x + k, ld(t + k) + ld(c.an + k)); const int32_t *m = c.ma.data() + c.ma.size() - NQ; for (int q = 0; q < NQ; q++) { const float *e = ae + ((size_t)q * VA + m[q]) * H; for (int k = 0; k < H; k += 4) st(x + k, ld(x + k) + ld(e + k)); } p[i] = c.T + c.t - 1; } than(A, p, X, S); for (size_t i = 0; i < n; i++) chuan(X + i * H, nf, A[i]->h.data(), H);
+        Do z{ gio[DO_THAN] }; const size_t n = A.size(); float *X = lay(S.x, n * H); vector<int> p(n); for (size_t i = 0; i < n; i++) { Cau &c = *A[i]; float *x = X + i * H; const float *t = te + (size_t)5 * H; for (int k = 0; k < H; k += 4) st(x + k, ld(t + k) + ld(c.an + k)); const int32_t *m = c.ma.data() + c.ma.size() - NQ; for (int q = 0; q < NQ; q++) { const float *e = ae + ((size_t)q * VA + m[q]) * H; for (int k = 0; k < H; k += 4) st(x + k, ld(x + k) + ld(e + k)); } p[i] = c.T + c.t - 1; if (p[i] >= c.cap) c.noi(c.cap + 64); } than(A, p, X, S); for (size_t i = 0; i < n; i++) chuan(X + i * H, nf, A[i]->h.data(), H);
     }
 
     // ---- mã tiếng -> sóng âm 48 kHz: 4 tầng, mỗi tầng chẻ nhỏ thời gian thêm
