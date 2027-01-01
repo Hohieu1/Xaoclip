@@ -36,6 +36,8 @@ extern "C" void cblas_sgemm(int order, int ta, int tb, int m, int n, int k, floa
 #endif
 #if defined(__aarch64__)
 #include <arm_neon.h>
+#elif defined(__x86_64__)
+#include <immintrin.h>
 #endif
 
 namespace vnl {
@@ -89,6 +91,8 @@ inline int doichip() { // 0 thường, 1 có lệnh dot, 2 có thêm lệnh nhâ
     auto co = [](const char *k) { int v = 0; size_t n = sizeof v; return sysctlbyname(k, &v, &n, nullptr, 0) == 0 && v; }; return co("hw.optional.arm.FEAT_I8MM") && co("hw.optional.arm.FEAT_DotProd") ? 2 : co("hw.optional.arm.FEAT_DotProd") ? 1 : 0;
 #elif defined(__aarch64__) && defined(__linux__)
     return getauxval(AT_HWCAP) & (1ul << 20) ? getauxval(AT_HWCAP2) & (1ul << 13) ? 2 : 1 : 0;
+#elif defined(__x86_64__)
+    return __builtin_cpu_supports("avx2") ? 1 : 0; // chỉ dùng cho iPhone giả lập trên máy Intel
 #else
     return 0;
 #endif
@@ -146,6 +150,12 @@ inline void k1n(const int8_t *w, const int8_t *x, int ni, int32_t *o) { // chip 
     int32x4_t a[16]; for (auto &v : a) v = vdupq_n_s32(0); for (int g = 0; g < ni; g += 8) { int8x8_t v = vld1_s8(x + g); for (int p = 0; p < 16; p++, w += 8) a[p] = vpadalq_s16(a[p], vmull_s8(vld1_s8(w), v)); } for (int p = 0; p < 16; p++) o[p] = vaddvq_s32(a[p]);
 }
 #else
+#if defined(__x86_64__)
+__attribute__((target("avx2"))) inline void k1x(const int8_t *w, const int8_t *x, int ni, int32_t *o) {
+    __m256i a[4], m1 = _mm256_set1_epi16(1); for (auto &v : a) v = _mm256_setzero_si256(); for (int g = 0; g < ni; g += 8, w += 128) { int64_t t; memcpy(&t, x + g, 8); __m256i v = _mm256_set1_epi64x(t), u = _mm256_abs_epi8(v); for (int p = 0; p < 4; p++) a[p] = _mm256_add_epi32(a[p], _mm256_madd_epi16(_mm256_maddubs_epi16(u, _mm256_sign_epi8(_mm256_loadu_si256((const __m256i *)(w + 32 * p)), v)), m1)); }
+    for (int p = 0; p < 4; p++) { alignas(32) int32_t t[8]; _mm256_store_si256((__m256i *)t, a[p]); for (int i = 0; i < 4; i++) o[p * 4 + i] = t[2 * i] + t[2 * i + 1]; }
+}
+#endif
 inline void k1n(const int8_t *w, const int8_t *x, int ni, int32_t *o) { for (int p = 0; p < 16; p++) o[p] = 0; for (int g = 0; g < ni; g += 8) for (int p = 0; p < 16; p++, w += 8) for (int i = 0; i < 8; i++) o[p] += (int)w[i] * x[g + i]; }
 #endif
 struct Qm { // ma trận 8 bit: ni đầu vào, no đầu ra, mỗi đầu ra một thang
@@ -177,6 +187,8 @@ inline void nhan(const Qm &m, const Vao &v, float *Y, int ldy = 0) { // Y [n][no
         if (c == 2) for (; r + 1 < n; r += 4) { k4m(w, v.x.data() + (size_t)r * ni, ni, o); for (int i = 0; i < 4 && r + i < n; i++) ra(r + i, o + 16 * i); }
         else if (c == 1) for (; r + 4 <= n; r += 4) { k4(w, v.q.data() + (size_t)r * ni, ni, o); for (int i = 0; i < 4; i++) ra(r + i, o + 16 * i); }
         if (c) { for (; r < n; r++) { k1(w, v.q.data() + (size_t)r * ni, ni, o); ra(r, o); } continue; }
+#elif defined(__x86_64__)
+        if (c) { for (; r < n; r++) { k1x(w, v.q.data() + (size_t)r * ni, ni, o); ra(r, o); } continue; }
 #endif
         for (; r < n; r++) { k1n(w, v.q.data() + (size_t)r * ni, ni, o); ra(r, o); } }
 }
