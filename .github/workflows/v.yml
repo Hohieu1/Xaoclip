@@ -2,14 +2,10 @@ name: vieneu-do
 on: { push: { branches: [vieneu-do] } }
 permissions: { contents: read }
 jobs:
-  dump:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+  mac:
+    strategy: { fail-fast: false, matrix: { m: [macos-14, macos-26] } }
+    runs-on: ${{ matrix.m }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: bash tai.sh && pip install -q onnx numpy
-      - run: python dump.py m/vieneu_decode_step.onnx
-      - run: python dump.py m/vieneu_acoustic_cached.onnx
-      - run: python dump.py m/vieneu_prefill.onnx
-      - run: python dump.py m/moss_audio_tokenizer_decode_step.onnx
-      - run: python dump.py m/moss_audio_tokenizer_decode_full.onnx
+      - run: bash mac.sh
